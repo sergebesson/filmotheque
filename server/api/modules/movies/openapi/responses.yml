@@ -42,9 +42,39 @@ movie_download:
         type: string
         format: binary
 
-movie_not_found:
-  description: Le film demandé n’existe pas dans le catalogue
-  content:
+movie_stream:
+  description: Fichier complet
+  headers:
+    Accept-Ranges:
+      schema:
+        type: string
+        enum: [ bytes ]
+  content: &movie_stream_content
+    "video/*":
+      schema:
+        type: string
+        format: binary
+    application/octet-stream:
+      schema:
+        type: string
+        format: binary
+
+movie_stream_partial:
+  description: Plage d'octets du fichier
+  headers:
+    Accept-Ranges:
+      schema:
+        type: string
+        enum: [ bytes ]
+    Content-Range:
+      schema:
+        type: string
+      example: "bytes 0-1023/2048"
+  content: *movie_stream_content
+
+movie_stream_not_found:
+  description: Film absent du catalogue ou fichier introuvable
+  content: &movie_not_found_content
     application/json:
       schema:
         type: object
@@ -53,3 +83,7 @@ movie_not_found:
         properties:
           status: { type: integer, enum: [ 404 ] }
           error_description: { type: string, enum: [ Not Found ] }
+
+movie_not_found:
+  description: Le film demandé n’existe pas dans le catalogue
+  content: *movie_not_found_content

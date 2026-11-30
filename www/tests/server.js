@@ -5,6 +5,9 @@ import { Server } from "../../server/server.js";
 import { Database } from "../../server/services/database.js";
 import { UsersStore } from "../../server/stores/users.store.js";
 
+// Médias synthétiques : WebM/VP8 lisible, AVI/Xvid/MP3 et MKV/HEVC/DTS.
+const movieFixtures = { 22: "seekable.webm", 23: "xvid-mp3.avi", 24: "hevc-dts.mkv" };
+
 export async function startFixture(directory, { selectUsers = users => users, movieCount = 24 } = {}) {
 	for (const key of ["PORT", "HOST", "URL_SERVER", "SSL_ENABLE", "MOVIES_DIR", "DB_DIR", "LOGS_FILE", "LOGS_LEVEL"]) {
 		delete process.env[key];
@@ -23,10 +26,17 @@ export async function startFixture(directory, { selectUsers = users => users, mo
 		for (let index = 1; index <= movieCount; index++) {
 			const title = `Film de test ${String(index).padStart(2, "0")}`;
 			const tmdb = String(72544 + index);
-			fs.writeFileSync(path.join(directory, `${title}.avi`), "Contenu de test");
+			const fixture = movieFixtures[index];
+			const fileName = fixture ? `${title}${path.extname(fixture)}` : `${title}.avi`;
+			const file = path.join(directory, fileName);
+			if (fixture) {
+				fs.copyFileSync(new URL(`./fixtures/${fixture}`, import.meta.url), file);
+			} else {
+				fs.writeFileSync(file, "Contenu de test");
+			}
 			database.root.transactionSync(() => database.movies.putSync(tmdb, {
-				_id: tmdb, title, file_name: `${title}.avi`,
-				date_added: index <= 17 ? "2026-03-17" : "2025-12-06", size: index * 1048576,
+				_id: tmdb, title, file_name: fileName,
+				date_added: index <= 17 ? "2026-03-17" : "2025-12-06", size: fixture ? fs.statSync(file).size : index * 1048576,
 				themoviedb_id: tmdb, allocine_id: "144687", imdb_id: "tt1397514",
 			}));
 		}

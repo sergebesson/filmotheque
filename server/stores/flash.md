@@ -1,10 +1,10 @@
 # Filmotheque
 
-## Nouvelle version 2.0.0
+## Nouvelle version 2.1.0
 
-Le menu administrateur **import / export** permet de transférer les comptes entre deux installations de Filmothèque. Vous pouvez ajouter les comptes manquants ou remplacer les comptes ordinaires. Le fichier JSON exporté contient les mots de passe en clair. Conservez-le sur un support chiffré.
+Choisissez **Regarder en streaming** dans la liste des films pour ouvrir le lecteur. Sur mobile, ouvrez d’abord le menu **⋯** du film.
 
-**Prérequis serveur.** Le serveur avec client précompilé et les scripts de comptes exigent **Node.js 24.2.0 ou ultérieur**. Pour installer le projet depuis les sources ou lancer `npm start`, qui recompile le client, utilisez **Node.js 24.11.0 ou ultérieur**.
+Utilisez **Télécharger** pour enregistrer le fichier. Si le navigateur ne peut pas lire le film, le lecteur propose de télécharger le fichier sous son nom d’origine.
 
 Voir le [Changelog](#Changelog) pour le détail des changements.
 
@@ -35,7 +35,6 @@ Les fonctionnalités qui seront développées sont :
 * Commenter un film
 * Noter sur 10 un film
 * Visualisation de la bande annonce d'un film
-* Streaming du film
 * Gestion du compte utilisateur :
   * déconnexion
   * Changement du mot de passe
@@ -52,9 +51,16 @@ Pour ceux que ça intéresse les sources sont sur [github](https://github.com/se
 
 ## Changelog <a id="Changelog"></a>
 
+### 2.1.0
+
+* Actions **Télécharger** et **Regarder en streaming** dans la liste des films et dans le menu **⋯** sur mobile.
+* Lecteur intégré avec déplacement dans les vidéos compatibles et téléchargement de secours sous le nom d’origine en cas d’échec de lecture.
+* Diffusion authentifiée des vidéos par plages d’octets.
+* Déploiement d’une révision de Filmothèque par SSH, documenté dans le README.
+
 ### 2.0.0
 
-* Export des comptes actifs et inactifs en JSON depuis le menu administrateur.
+* Export des comptes actifs et inactifs en JSON depuis le menu administrateur. Le fichier exporté contient les mots de passe en clair. Conservez-le sur un support chiffré.
 * Import des comptes manquants ou remplacement des comptes ordinaires après confirmation. Le remplacement supprime les comptes ordinaires absents du fichier et remplace ceux de même login.
 * Validation renforcée des références d’avatar et réponses de l’API plus précises pour les comptes en double ou introuvables.
 * Migration du serveur vers Express 5 et les modules JavaScript (ESM). Mise à jour des dépendances du serveur et de l’interface.

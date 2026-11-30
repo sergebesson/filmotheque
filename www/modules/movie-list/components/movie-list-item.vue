@@ -1,50 +1,73 @@
 <script>
 import byteSize from "byte-size";
+import { VOverlay } from "vuetify/components";
+import MovieListActions from "./movie-list-actions.vue";
 
 export default {
-	props: { movie: { type: Object, required: true } },
+	components: { MovieListActions, VOverlay },
+	props: { movie: { type: Object, required: true }, compact: Boolean },
+	emits: ["watch-movie"],
+	data: () => ({ actionsOpen: false }),
+	watch: {
+		compact() { this.actionsOpen = false; },
+	},
 	methods: {
 		byteSize(bytes) {
 			const { value: size, unit } = byteSize(bytes, { units: "iec_octet", precision: 2 });
 			return `${size} ${unit}`;
 		},
-		open(site, target) {
-			let url = "";
-			switch (site) {
-				case "themoviedb": url = `https://www.themoviedb.org/movie/${this.movie.themoviedb_id}?language=fr`; break;
-				case "allocine": url = `http://www.allocine.fr/film/fichefilm_gen_cfilm=${this.movie.allocine_id}.html`; break;
-				case "imdb": url = `https://www.imdb.com/title/${this.movie.imdb_id}`; break;
-				default: return;
-			}
-			window.open(url, target || site);
+		focusActions() {
+			if (this.actionsOpen) { this.$refs.actions.$el.querySelector("a[download]").focus({ preventScroll: true }); }
 		},
-		getUrlDownload(id) { return `/api/movies/${id}/download`; },
+		watchMovie(button) {
+			const activator = this.compact ? this.$refs.actionsOverlay.activatorEl : button;
+			this.actionsOpen = false;
+			this.$emit("watch-movie", this.movie, activator);
+		},
 	},
 };
 </script>
 
 <template>
 	<div role="listitem">
-		<v-list-item class="movie-list-item" @click="$refs.download.click()">
+		<v-list-item class="movie-list-item">
 			<div class="movie-list-item-text">
 				<span class="titre">{{ movie.title }}</span>
 				<span class="file">{{ movie.file_name }} - {{ byteSize(movie.size) }}</span>
 			</div>
 			<template #append>
-				<div class="list-action">
-					<v-btn icon class="themoviedb" aria-label="The Movie Database" @click.stop="open('themoviedb')" @auxclick.stop.prevent="open('themoviedb', '_blank')">
-						<v-tooltip activator="parent" :open-delay="500" location="right">The Movie Database</v-tooltip>
-					</v-btn>
-					<v-btn icon class="allocine" aria-label="AlloCiné" @click.stop="open('allocine')" @auxclick.stop.prevent="open('allocine', '_blank')">
-						<v-tooltip activator="parent" :open-delay="500" location="right">AlloCiné</v-tooltip>
-					</v-btn>
-					<v-btn icon class="imdb" aria-label="IMDb" @click.stop="open('imdb')" @auxclick.stop.prevent="open('imdb', '_blank')">
-						<v-tooltip activator="parent" :open-delay="500" location="right">IMDb</v-tooltip>
-					</v-btn>
-				</div>
+				<v-overlay
+					v-if="compact" ref="actionsOverlay" v-model="actionsOpen"
+					location-strategy="connected" location="bottom end" :offset="2" scroll-strategy="reposition"
+					:scrim="false" :transition="false" content-class="movie-list-actions-popover"
+					@after-enter="focusActions"
+				>
+					<template #activator="{ props }">
+						<v-btn
+							v-bind="props" icon="more_horiz" size="44" :aria-label="`Actions pour ${movie.title}`"
+							:aria-expanded="actionsOpen" :aria-controls="actionsOpen ? `movie-actions-${movie._id}` : undefined"
+						/>
+					</template>
+					<movie-list-actions
+						:id="`movie-actions-${movie._id}`" ref="actions" :movie="movie"
+						@activate="actionsOpen = false" @watch-movie="watchMovie"
+					/>
+				</v-overlay>
+				<movie-list-actions v-else :movie="movie" @watch-movie="watchMovie" />
 			</template>
 		</v-list-item>
-		<a ref="download" :href="getUrlDownload(movie._id)" hidden :download="movie.file_name" />
 		<v-divider />
 	</div>
 </template>
+
+<style>
+.movie-list-actions-popover {
+	width: max-content;
+	padding: 3px 5px;
+	border: 1px solid var(--filmotheque-text-light);
+	border-radius: 8px;
+	background: rgb(var(--v-theme-surface));
+	box-shadow: 0 4px 14px #0003;
+}
+.movie-list-item .v-btn[aria-expanded="true"] { background: var(--filmotheque-over-background); }
+</style>

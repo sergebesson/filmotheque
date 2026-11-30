@@ -1,22 +1,39 @@
 <script>
 import groupBy from "lodash/groupBy.js";
 import MovieListItem from "./components/movie-list-item.vue";
+import MoviePlayer from "./components/movie-player.vue";
 import { movieListStore } from "../../stores/movie-list.store.js";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
 export default {
-	components: { MovieListItem },
-	data: () => ({ movieListStore }),
+	components: { MovieListItem, MoviePlayer },
+	data: () => ({ movieListStore, compact: false, selectedMovie: null, playerActivator: null }),
 	computed: {
 		moviesByGroup() { return groupBy(this.movieListStore.state.movies, "date_added"); },
 	},
 	async created() {
 		if (this.movieListStore.state.movies.length === 0) { await this.movieListStore.getMovies(); }
 	},
+	mounted() {
+		this.resizeObserver = new ResizeObserver(([entry]) => { this.compact = entry.contentRect.width < 600; });
+		this.resizeObserver.observe(this.$el);
+	},
+	beforeUnmount() { this.resizeObserver.disconnect(); },
 	methods: {
 		// L'API fournit une date sans heure : minuit local, pas minuit UTC.
 		dateAddedFilter(dateAdded) { return dateFormat.format(new Date(`${dateAdded}T00:00:00`)); },
+		watchMovie(movie, activator) {
+			this.selectedMovie = movie;
+			this.playerActivator = activator;
+		},
+		async closePlayer() {
+			const activator = this.playerActivator;
+			this.selectedMovie = null;
+			this.playerActivator = null;
+			await this.$nextTick();
+			activator?.focus({ preventScroll: true });
+		},
 	},
 };
 </script>
@@ -28,10 +45,14 @@ export default {
 			<div v-for="(groupMovies, dateAdded) in moviesByGroup" :key="dateAdded" class="infinite-list-transition-item">
 				<div class="list-subheader">{{ dateAddedFilter(dateAdded) }}</div>
 				<transition-group name="infinite-list-transition" tag="div">
-					<movie-list-item v-for="movie in groupMovies" :key="movie._id" :movie="movie" class="infinite-list-transition-item" />
+					<movie-list-item
+						v-for="movie in groupMovies" :key="movie._id" :movie="movie" :compact="compact"
+						class="infinite-list-transition-item" @watch-movie="watchMovie"
+					/>
 				</transition-group>
 			</div>
 		</infinite-list>
+		<movie-player :movie="selectedMovie" @close="closePlayer" />
 	</div>
 </template>
 
@@ -45,10 +66,5 @@ export default {
 .movie-list .titre, .movie-list .file { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .movie-list .titre { font-size: 13px; font-weight: bold; }
 .movie-list .file { font-size: 13px; font-size-adjust: .4; color: var(--filmotheque-text-muted); }
-.movie-list .list-action { display: flex; padding-right: 10px; }
-.movie-list .v-btn { margin: 0 -10px 0 0; background-size: 24px; background-position: center; }
-.movie-list .themoviedb { background-image: url("images/themoviedb.ico"); }
-.movie-list .allocine { background-image: url("images/allocine.ico"); }
-.movie-list .imdb { background-image: url("images/imdb.ico"); }
 .movie-list .empty { padding: 0 16px; font-size: 1.5em; font-weight: bold; }
 </style>

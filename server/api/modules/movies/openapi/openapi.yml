@@ -49,3 +49,44 @@ paths:
           $ref: "responses.yml#/movie_download"
         404:
           $ref: "responses.yml#/movie_not_found"
+
+  /{movie_id}/stream:
+    parameters:
+      - $ref: "parameters.yml#/movie_id"
+    get:
+      tags: [ movies ]
+      summary: Diffusion du fichier vidéo d'un film
+      description: >-
+        Accessible à tout utilisateur authentifié. Les plages simples permettent
+        de lire une partie du fichier. Plusieurs plages disjointes donnent lieu
+        à l'envoi du fichier complet.
+      parameters:
+        - name: Range
+          in: header
+          schema:
+            type: string
+          example: bytes=0-1023
+      responses:
+        200:
+          $ref: "responses.yml#/movie_stream"
+        206:
+          $ref: "responses.yml#/movie_stream_partial"
+        304:
+          description: Fichier inchangé
+        401:
+          description: Identifiants absents ou invalides
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+        404:
+          $ref: "responses.yml#/movie_stream_not_found"
+        412:
+          description: Précondition de la requête non satisfaite
+        416:
+          description: Aucune plage d'octets satisfaisante
+          headers:
+            Content-Range:
+              schema:
+                type: string
+              example: "bytes */1024"
