@@ -1,14 +1,12 @@
 # Filmotheque
 
-## Nouvelle version 1.5.0
+## Nouvelle version 2.0.0
 
-Cette version modernise le stockage des films et des comptes :
+Le menu administrateur **import / export** permet de transférer les comptes entre deux installations de Filmothèque. Vous pouvez ajouter les comptes manquants ou remplacer les comptes ordinaires. Le fichier JSON exporté contient les mots de passe en clair. Conservez-le sur un support chiffré.
 
-* Les films et les comptes sont désormais conservés dans LMDB, une base de données embarquée
-* La recherche, le tri et la consultation des films conservent leur fonctionnement actuel
-* Les liens de téléchargement utilisent maintenant l'identifiant TMDB du film : les anciens liens enregistrés doivent être remplacés
+**Prérequis serveur.** Le serveur avec client précompilé et les scripts de comptes exigent **Node.js 24.2.0 ou ultérieur**. Pour installer le projet depuis les sources ou lancer `npm start`, qui recompile le client, utilisez **Node.js 24.11.0 ou ultérieur**.
 
-Pour plus d'information voir le [Changelog](#Changelog)
+Voir le [Changelog](#Changelog) pour le détail des changements.
 
 ## Informations
 
@@ -54,12 +52,21 @@ Pour ceux que ça intéresse les sources sont sur [github](https://github.com/se
 
 ## Changelog <a id="Changelog"></a>
 
+### 2.0.0
+
+* Export des comptes actifs et inactifs en JSON depuis le menu administrateur.
+* Import des comptes manquants ou remplacement des comptes ordinaires après confirmation. Le remplacement supprime les comptes ordinaires absents du fichier et remplace ceux de même login.
+* Validation renforcée des références d’avatar et réponses de l’API plus précises pour les comptes en double ou introuvables.
+* Migration du serveur vers Express 5 et les modules JavaScript (ESM). Mise à jour des dépendances du serveur et de l’interface.
+* Node.js 24.2.0 minimum pour le serveur avec client précompilé et les scripts de comptes. Node.js 24.11.0 minimum pour l’outillage de développement.
+
 ### 1.5.0
 
 * Remplacement du stockage JSON des films et des comptes par LMDB
 * Migration des comptes par un outil explicite, sans modification des fichiers JSON d'origine
 * Au premier démarrage sur une nouvelle base, catalogue vide puis import manuel des films par l'administrateur ; aucun import automatique
 * Import complet et atomique : identifiant TMDB obligatoire, doublons signalés et catalogue conservé si aucun film valide n'est trouvé
+* Les liens de téléchargement utilisent l’identifiant TMDB du film. Les anciens liens enregistrés doivent être remplacés.
 * Identité stable des comptes par UUID, index des logins et outils de reconstruction de cet index
 * Correction de l'isolation de l'identité et des droits entre requêtes simultanées
 * Documentation de la sauvegarde, de la restauration et du retour au stockage JSON ; tests de migration et de reprise renforcés
