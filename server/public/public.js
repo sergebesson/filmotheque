@@ -1,8 +1,6 @@
-"use strict";
+import express from "express";
 
-const express = require("express");
-
-function publicRouterFactory() {
+export function publicRouterFactory() {
 
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
@@ -18,5 +16,3 @@ function publicRouterFactory() {
 
 	return router;
 }
-
-module.exports = { publicRouterFactory };

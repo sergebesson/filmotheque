@@ -1,16 +1,13 @@
-"use strict";
+import _ from "lodash";
+import fastGlob from "fast-glob";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-const _ = require("lodash");
-const requireGlob = require("require-glob");
-const path = require("path");
-
-class ModulesService {
-	constructor() {
-		this.routeAccessRights = {
-			admin: [],
-			all: [],
-		};
-	}
+export class ModulesService {
+	#routeAccessRights = {
+		admin: [],
+		all: [],
+	};
 
 	async initialize({ path: modulesPath, router, context }) {
 		/* les modules sont sous la forme :
@@ -26,54 +23,50 @@ class ModulesService {
 			}
 		}
 		*/
-		const modules = await ModulesService.loadModules({ modulesPath });
+		const modules = await ModulesService.#loadModules({ modulesPath });
 
-		this.updateRouteAccessRights({ modules });
-		this.updateRouter({ modules, router, context });
+		this.#updateRouteAccessRights({ modules });
+		this.#updateRouter({ modules, router, context });
 	}
 
-	static async loadModules({ modulesPath }) {
-		return await requireGlob(
-			"*/*.module.js", {
-				cwd: modulesPath,
-				keygen: (option, fileObj) => {
-					const uniquePath = fileObj.path.replace(fileObj.base, "");
-					const parsedPath = path.parse(uniquePath);
-
-					return `${parsedPath.dir}/${parsedPath.name}`.split("/")
-						.filter((value) => value !== "");
-				},
-			},
-		);
+	static async #loadModules({ modulesPath }) {
+		const files = await fastGlob("*/*.module.js", { cwd: modulesPath });
+		const modules = {};
+		for (const file of files) {
+			const { dir, name } = path.posix.parse(file);
+			const module = await import(pathToFileURL(path.resolve(modulesPath, file)).href);
+			(modules[dir] ??= {})[name] = module;
+		}
+		return modules;
 	}
 
-	static _modulesForEach(modules, iterator) {
-		_.forEach(modules, (moduleList, pathModule) => {
-			_.forEach(moduleList, (module) => {
+	static #modulesForEach(modules, iterator) {
+		for (const [ pathModule, moduleList ] of Object.entries(modules)) {
+			for (const module of Object.values(moduleList)) {
 				iterator({ module, pathModule });
-			});
-		});
+			}
+		}
 	}
 
-	updateRouteAccessRights({ modules }) {
-		ModulesService._modulesForEach(modules, ({ module, pathModule }) => {
-			this.routeAccessRights.admin = this.routeAccessRights.admin.concat(
+	#updateRouteAccessRights({ modules }) {
+		ModulesService.#modulesForEach(modules, ({ module, pathModule }) => {
+			this.#routeAccessRights.admin = this.#routeAccessRights.admin.concat(
 				_.get(module, "authorizedRoutes.admin", [])
 					.map((routeRegExp) => new RegExp(`^/${pathModule}${routeRegExp}$`)),
 			);
-			this.routeAccessRights.all = this.routeAccessRights.all.concat(
+			this.#routeAccessRights.all = this.#routeAccessRights.all.concat(
 				_.get(module, "authorizedRoutes.all", [])
 					.map((routeRegExp) => new RegExp(`^/${pathModule}${routeRegExp}$`)),
 			);
 		});
 	}
 
-	updateRouter({ modules, router, context }) {
+	#updateRouter({ modules, router, context }) {
 		router.use((request, response, next) => {
 			const loginUser = context.usersStore.getUserByName({ name: request.auth.user });
 			if (
-				this.routeAccessRights.all.some((routeRegExp) => routeRegExp.test(request.path)) ||
-				(loginUser?.isAdmin && this.routeAccessRights.admin
+				this.#routeAccessRights.all.some((routeRegExp) => routeRegExp.test(request.path)) ||
+				(loginUser?.isAdmin && this.#routeAccessRights.admin
 					.some((routeRegExp) => routeRegExp.test(request.path)))
 			) {
 				return next();
@@ -85,7 +78,7 @@ class ModulesService {
 			});
 		});
 
-		ModulesService._modulesForEach(modules, ({ module, pathModule }) => {
+		ModulesService.#modulesForEach(modules, ({ module, pathModule }) => {
 			if (_.isFunction(module.routerFactory)) {
 				router.use(`/${ pathModule }`, module.routerFactory(context));
 			}
@@ -93,5 +86,3 @@ class ModulesService {
 
 	}
 }
-
-module.exports = { ModulesService };

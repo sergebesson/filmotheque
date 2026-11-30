@@ -1,12 +1,10 @@
-"use strict";
+import express from "express";
 
-const express = require("express");
-
-const authorizedRoutes = {
+export const authorizedRoutes = {
 	all: [ "/?" ],
 };
 
-function routerFactory({ infosStore }) {
+export function routerFactory({ infosStore }) {
 
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
@@ -18,9 +16,3 @@ function routerFactory({ infosStore }) {
 
 	return router;
 }
-
-
-module.exports = {
-	authorizedRoutes,
-	routerFactory,
-};

@@ -1,15 +1,39 @@
-"use strict";
+import _ from "lodash";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import fastGlob from "fast-glob";
+import { load } from "js-yaml";
+import swaggerParser from "swagger-parser";
+import swaggerUiExpress from "swagger-ui-express";
+import expressOpenapiValidator from "express-openapi-validator";
 
-const _ = require("lodash");
-const path = require("path");
-const fastGlob = require("fast-glob");
-const requireYml = require("require-yml");
-const traverse = require("traverse");
-const swaggerParser = require("swagger-parser");
-const swaggerUiExpress = require("swagger-ui-express");
-const expressOpenapiValidator = require("express-openapi-validator");
+async function loadOpenapi(filename) {
+	const document = load(await readFile(filename, "utf8"), { filename });
+	const directory = path.dirname(filename);
+	const visited = new WeakSet();
 
-class OpenapiService {
+	function resolveRefs(node) {
+		if (node === null || typeof node !== "object" || visited.has(node)) {
+			return;
+		}
+		visited.add(node);
+
+		for (const [ key, value ] of Object.entries(node)) {
+			if (key === "$ref") {
+				if (!value.startsWith("#")) {
+					node[key] = path.join(directory, value);
+				}
+			} else {
+				resolveRefs(value);
+			}
+		}
+	}
+
+	resolveRefs(document);
+	return document;
+}
+
+export class OpenapiService {
 	static async install(router) {
 
 		const apiSpec = await OpenapiService.getApiSpec();
@@ -36,27 +60,15 @@ class OpenapiService {
 	}
 
 	static async getApiSpec() {
-		const openapi = requireYml({ targets: "../openapi/openapi.yml", rootDir: __dirname });
-		traverse(openapi).forEach(function (value) {
-			/* eslint-disable no-invalid-this */
-			if (this.key === "$ref" && !value.startsWith("#")) {
-				this.update(path.join(__dirname, "../openapi", value));
-			}
-			/* eslint-enable no-invalid-this */
-		});
+		const rootFilename = path.join(import.meta.dirname, "../openapi/openapi.yml");
+		const openapi = await loadOpenapi(rootFilename);
 
-		const modulesPath = path.join(__dirname, "../modules");
+		const modulesPath = path.join(import.meta.dirname, "../modules");
 		const openapiFiles = await fastGlob("./*/openapi/openapi.yml", { cwd: modulesPath });
-		openapiFiles.forEach((openapiFile) => {
+		for (const openapiFile of openapiFiles) {
 			const openapiDir = path.dirname(openapiFile);
-			const openapiModule = requireYml({ targets: openapiFile, rootDir: modulesPath });
-			traverse(openapiModule).forEach(function (value) {
-				/* eslint-disable no-invalid-this */
-				if (this.key === "$ref" && !value.startsWith("#")) {
-					this.update(path.join(modulesPath, openapiDir, value));
-				}
-				/* eslint-enable no-invalid-this */
-			});
+			const filename = path.join(modulesPath, openapiFile);
+			const openapiModule = await loadOpenapi(filename);
 			const nameModule = path.join(openapiDir, "..");
 			openapi.tags = [ ...openapi.tags, ...openapiModule.tags ];
 			openapi.paths = {
@@ -66,7 +78,7 @@ class OpenapiService {
 					(value, openapiPath) => _.trimEnd(`/${nameModule}${openapiPath}`, "/"),
 				),
 			};
-		});
+		}
 
 		const apiSpec = await swaggerParser.validate(openapi);
 		return apiSpec;
@@ -89,6 +101,8 @@ class OpenapiService {
 					error instanceof expressOpenapiValidator.error.InternalServerError) {
 
 				if (error instanceof expressOpenapiValidator.error.InternalServerError) {
+					// Une erreur de validation de réponse ne doit pas être téléchargée comme le fichier attendu.
+					response.removeHeader("Content-Disposition");
 					logger.log("error", `openapi validator path ${ error.path }`);
 					logger.log("error", "openapi validator errors", error.errors);
 					logger.log("error", error.stack);
@@ -103,5 +117,3 @@ class OpenapiService {
 	}
 
 }
-
-module.exports = { OpenapiService };

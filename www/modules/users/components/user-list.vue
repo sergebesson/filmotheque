@@ -12,7 +12,8 @@ export default {
 	emits: ["clickLine"],
 	data: () => ({ userListStore }),
 	async created() {
-		if (this.userListStore.state.users.length === 0) { await this.userListStore.getUsers(); }
+		const { users, refreshOnOpen } = this.userListStore.state;
+		if (refreshOnOpen || users.length === 0) { await this.userListStore.getUsers(); }
 	},
 	methods: { hashUser(user) { return objectHash(user); } },
 };

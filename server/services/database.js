@@ -1,11 +1,13 @@
-"use strict";
 /* eslint-disable no-sync */
 
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { open } = require("lmdb");
+import fs from "node:fs/promises";
+import path from "node:path";
+import { open } from "lmdb";
 
-class Database {
+export class Database {
+	#pending = new Set();
+	#closing = null;
+
 	static async open({ configLoader }) {
 		const directory = configLoader.getValue("storage.databaseDirectory");
 		const destination = path.join(directory, "filmotheque-lmdb");
@@ -27,17 +29,15 @@ class Database {
 
 	constructor(root) {
 		this.root = root;
-		this.pending = new Set();
-		this.closing = null;
 	}
 
 	run(operation) {
-		if (this.closing) {
+		if (this.#closing) {
 			return Promise.reject(new Error("Database is closing"));
 		}
 		const operationPromise = Promise.resolve().then(operation);
-		this.pending.add(operationPromise);
-		return operationPromise.finally(() => this.pending.delete(operationPromise));
+		this.#pending.add(operationPromise);
+		return operationPromise.finally(() => this.#pending.delete(operationPromise));
 	}
 
 	async flush() {
@@ -49,9 +49,9 @@ class Database {
 	}
 
 	close() {
-		if (!this.closing) {
-			this.closing = (async() => {
-				await Promise.allSettled(this.pending);
+		if (!this.#closing) {
+			this.#closing = (async() => {
+				await Promise.allSettled(this.#pending);
 				try {
 					await this.flush();
 				} finally {
@@ -59,8 +59,6 @@ class Database {
 				}
 			})();
 		}
-		return this.closing;
+		return this.#closing;
 	}
 }
-
-module.exports = { Database };

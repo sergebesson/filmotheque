@@ -16,6 +16,8 @@ paths:
       responses:
         200:
           $ref: "responses.yml#/initialization_report"
+        401:
+          $ref: "responses.yml#/initialization_unauthorized"
 
   /:
     summary: Liste des films
@@ -45,3 +47,5 @@ paths:
       responses:
         200:
           $ref: "responses.yml#/movie_download"
+        404:
+          $ref: "responses.yml#/movie_not_found"

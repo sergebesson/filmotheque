@@ -6,7 +6,7 @@ import parser from "vue-eslint-parser";
 export default [
 	{ ignores: ["**/node_modules/**", "**/.*", "**/*.mjs", "dist/**", "playwright-report/**", "test-results/**"] },
 	{
-		files: ["**/*.{js,cjs,vue}"],
+		files: ["**/*.{js,vue}"],
 		languageOptions: {
 			parser,
 			ecmaVersion: "latest",
@@ -49,7 +49,7 @@ export default [
 	},
 	{ files: ["**/*.vue"], processor: vue.processors[".vue"] },
 	{
-		files: ["eslint.config.js", "playwright.config.js", "tests/server.cjs", "tests/configuration.spec.js", "tests/stores.spec.js", "tests/http.spec.js"],
-		languageOptions: { globals: { ...globals.node, GLOBAL: "readonly", root: "readonly" } },
+		files: ["eslint.config.js", "playwright.config.js", "tests/server.js", "tests/configuration.spec.js", "tests/stores.spec.js", "tests/http.spec.js"],
+		languageOptions: { globals: { ...globals.nodeBuiltin, GLOBAL: "readonly", root: "readonly" } },
 	},
 ];

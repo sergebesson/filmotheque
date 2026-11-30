@@ -1,28 +1,26 @@
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { Server } = require("../../server/server.js");
-const { Database } = require("../../server/services/database.js");
-const { UsersStore } = require("../../server/stores/users.store.js");
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Server } from "../../server/server.js";
+import { Database } from "../../server/services/database.js";
+import { UsersStore } from "../../server/stores/users.store.js";
 
-async function main() {
+export async function startFixture(directory, { selectUsers = users => users, movieCount = 24 } = {}) {
 	for (const key of ["PORT", "HOST", "URL_SERVER", "SSL_ENABLE", "MOVIES_DIR", "DB_DIR", "LOGS_FILE", "LOGS_LEVEL"]) {
 		delete process.env[key];
 	}
-	const directory = fs.mkdtempSync(path.join(os.tmpdir(), "filmotheque-test-"));
-	process.once("exit", () => fs.rmSync(directory, { recursive: true, force: true }));
 	const configLoader = { getValue: () => directory };
 	const database = await Database.open({ configLoader });
 	try {
 		const users = new UsersStore({ database });
-		for (const user of [
+		for (const user of selectUsers([
 			{ name: "serge", password: "test-admin", pseudo: "Administrateur", description: "Compte de test", sexe: "M" },
 			{ name: "alice", password: "test-alice", pseudo: "Alice", description: "Lectrice de test", sexe: "F" },
 			{ name: "bruno", password: "test-bruno", pseudo: "Bruno", description: "Lecteur de test", sexe: "M" },
-		]) {
+		])) {
 			await users.insert(user);
 		}
-		for (let index = 1; !process.argv.includes("--empty") && index <= 24; index++) {
+		for (let index = 1; index <= movieCount; index++) {
 			const title = `Film de test ${String(index).padStart(2, "0")}`;
 			const tmdb = String(72544 + index);
 			fs.writeFileSync(path.join(directory, `${title}.avi`), "Contenu de test");
@@ -42,7 +40,12 @@ async function main() {
 		logs: { file: path.join(directory, "server.log"), level: "error" },
 		vuejs: { pageSize: 3 },
 	}));
-	await Server.createServerAndStart(configuration);
+	return Server.createServerAndStart(configuration);
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+if (import.meta.main) {
+	const directory = fs.mkdtempSync(path.join(os.tmpdir(), "filmotheque-test-"));
+	process.once("exit", () => fs.rmSync(directory, { recursive: true, force: true }));
+	startFixture(directory, { movieCount: process.argv.includes("--empty") ? 0 : 24 })
+		.catch((error) => { console.error(error); process.exitCode = 1; });
+}

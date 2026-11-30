@@ -1,14 +1,19 @@
-"use strict";
+import _ from "lodash";
+import winston from "winston";
 
-const _ = require("lodash");
-const { createLogger, format: { combine, errors, timestamp, printf }, transports } = require("winston");
+const { createLogger, format: { combine, errors, timestamp, printf }, transports } = winston;
 
-class Logger {
+export class Logger {
+	#file;
+	#maxSize;
+	#maxFiles;
+	#level;
+
 	constructor({ file, max_size: maxSize, max_files: maxFiles, level = "debug" }) {
-		this.file = file;
-		this.maxSize = maxSize;
-		this.maxFiles = maxFiles;
-		this.level = level;
+		this.#file = file;
+		this.#maxSize = maxSize;
+		this.#maxFiles = maxFiles;
+		this.#level = level;
 	}
 
 	getLogger() {
@@ -22,7 +27,7 @@ class Logger {
 		});
 
 		return createLogger({
-			level: this.level,
+			level: this.#level,
 			format: combine(
 				errors({ stack: true }),
 				timestamp(),
@@ -30,13 +35,11 @@ class Logger {
 			),
 			transports: [
 				new transports.File({
-					filename: this.file,
-					maxsize: this.maxSize,
-					maxFiles: this.maxFiles,
+					filename: this.#file,
+					maxsize: this.#maxSize,
+					maxFiles: this.#maxFiles,
 				}),
 			],
 		});
 	}
 }
-
-module.exports = { Logger };

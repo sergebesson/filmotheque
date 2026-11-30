@@ -1,11 +1,11 @@
-"use strict";
+import path from "node:path";
+import { ConfigLoader } from "@sbesson/configuration-loader";
 
-const path = require("path");
-const { ConfigLoader } = require("@sbesson/configuration-loader");
+export class LoadConfiguration {
+	#file;
 
-class LoadConfiguration {
 	constructor(configurationFile) {
-		this.file = !configurationFile || configurationFile.startsWith("/") ?
+		this.#file = !configurationFile || configurationFile.startsWith("/") ?
 			configurationFile :
 			path.join(process.cwd(), configurationFile);
 	}
@@ -14,12 +14,12 @@ class LoadConfiguration {
 		const configLoader = new ConfigLoader();
 		const layers = [ {
 			type: "file",
-			file: path.join(__dirname, "../../data/configuration.json"),
+			file: path.join(import.meta.dirname, "../../data/configuration.json"),
 		} ];
-		if (this.file) {
+		if (this.#file) {
 			layers.push({
 				type: "file",
-				file: this.file,
+				file: this.#file,
 			});
 		}
 		layers.push({
@@ -47,5 +47,3 @@ class LoadConfiguration {
 		return configLoader;
 	}
 }
-
-module.exports = { LoadConfiguration };

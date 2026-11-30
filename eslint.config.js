@@ -1,24 +1,42 @@
-"use strict";
+import eslint from "@eslint/js";
+import node from "eslint-plugin-n";
+import globals from "globals";
 
-const eslint = require("@eslint/js");
-const node = require("eslint-plugin-n");
-const globals = require("globals");
+// Ne pas élargir les globals Node exposés lors du passage à globals 17.
+const nodeGlobals = { ...globals.nodeBuiltin };
+for (const name of [
+	"CloseEvent", "ErrorEvent", "Navigator", "Performance", "QuotaExceededError", "Storage",
+	"Temporal", "URLPattern", "WebSocket", "localStorage", "navigator", "sessionStorage",
+]) {
+	delete nodeGlobals[name];
+}
 
-module.exports = [ {
+export default [ {
 	ignores: [ "**/node_modules/**", "**/.*" ],
 }, {
 	files: [ "*.js", "server/**/*.js", "scripts/**/*.js" ],
 	languageOptions: {
 		ecmaVersion: "latest",
-		sourceType: "script",
-		parserOptions: { ecmaFeatures: { globalReturn: true } },
-		globals: { ...globals.node, ...globals.mocha, ...globals.es2021, GLOBAL: "readonly", root: "readonly" },
+		sourceType: "module",
+		globals: {
+			...nodeGlobals, ...globals.mocha, ...globals.es2021,
+			// Conserver les noms en lecture seule retirés du groupe es2021.
+			constructor: false,
+			hasOwnProperty: false,
+			isPrototypeOf: false,
+			propertyIsEnumerable: false,
+			toLocaleString: false,
+			toString: false,
+			valueOf: false,
+			GLOBAL: "readonly",
+			root: "readonly",
+		},
 	},
 	linterOptions: { reportUnusedDisableDirectives: "off" },
-	plugins: node.configs["flat/recommended-script"].plugins,
+	plugins: node.configs["flat/recommended-module"].plugins,
 	rules: {
 		...eslint.configs.recommended.rules,
-		...node.configs["flat/recommended-script"].rules,
+		...node.configs["flat/recommended-module"].rules,
 		// Conserver le recommandé ESLint 8, sans adopter les nouvelles règles de 10.
 		"no-constant-binary-expression": "off",
 		"no-empty-static-block": "off",
@@ -42,7 +60,10 @@ module.exports = [ {
 		 * Possible Errors (la plupart sont activées par défaut et ne sont pas répétées ici si elles ne sont pas surchargées)
 		 */
 		"no-console": "warn", //surchargée
-		"no-extra-parens": [ "warn", "all", { nestedBinaryExpressions: false } ],
+		"no-extra-parens": [ "warn", "all", {
+			nestedBinaryExpressions: false,
+			allowParensAfterCommentPattern: "^\\*\\s*@type\\s+\\{[\\s\\S]*\\}\\s*$",
+		} ],
 		"no-prototype-builtins": "off",
 		"no-template-curly-in-string": "warn",
 		"no-unsafe-negation": "warn",
@@ -265,9 +286,15 @@ module.exports = [ {
 		"n/no-unsupported-features/node-builtins": [ "error", { version: ">=24.11.0" } ],
 	},
 }, {
+	files: [ "scripts/migration_users.js", "scripts/rebuild_users_login_index.js" ],
+	rules: {
+		// import.meta.main est disponible depuis Node 24.2.0 avec le statut « Early development ».
+		"n/no-unsupported-features/node-builtins": [ "error", { ignores: [ "import.meta.main" ] } ],
+	},
+}, {
 	files: [ "eslint.config.js" ],
 	rules: {
 		// Cette configuration de développement charge uniquement ces devDependencies.
-		"n/no-unpublished-require": [ "error", { allowModules: [ "@eslint/js", "eslint-plugin-n", "globals" ] } ],
+		"n/no-unpublished-import": [ "error", { allowModules: [ "@eslint/js", "eslint-plugin-n", "globals" ] } ],
 	},
 } ];
