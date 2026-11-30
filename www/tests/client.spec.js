@@ -96,7 +96,7 @@ test.describe("flash : fermeture et consultation ultérieure", () => {
 	});
 });
 
-test("films : pagination, recherche, chargement complet et téléchargement", async ({ page }, testInfo) => {
+test("films : pagination, recherche et chargement complet", async ({ page }, testInfo) => {
 	await page.goto("/");
 	await expect(page.getByText("Film de test 01", { exact: true })).toBeVisible();
 	await expect(page.locator(".movie-list-item")).toHaveCount(3);
@@ -120,9 +120,194 @@ test("films : pagination, recherche, chargement complet et téléchargement", as
 	await page.getByRole("button", { name: "Tout charger", exact: true }).click();
 	await expect(page.locator(".movie-list-item")).toHaveCount(24);
 	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toHaveValue("");
-	const downloadPromise = page.waitForEvent("download");
-	await page.getByText("Film de test 01", { exact: true }).click();
-	expect((await downloadPromise).suggestedFilename()).toBe("Film de test 01.avi");
+});
+
+test("films : actions de la liste, téléchargement et fiches", async ({ page, context }, testInfo) => {
+	const title = "Wallace et Gromit – Le Mystère du lapin-garou et la grande aventure du village";
+	const mobile = testInfo.project.name === "mobile";
+	const activate = (locator) => mobile ? locator.tap() : locator.click();
+	if (mobile) { await page.setViewportSize({ ...page.viewportSize(), width: 320 }); }
+	const downloads = [];
+	page.on("download", download => downloads.push(download.url()));
+	await page.route("**/api/movies?*", async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		const movie = body.movies.find(movie => movie._id === "72545");
+		if (movie) { movie.title = title; }
+		await route.fulfill({ response, json: body });
+	});
+	await page.goto("/");
+	const row = page.getByRole("listitem").filter({ hasText: title });
+	const toggle = row.getByRole("button", { name: `Actions pour ${title}` });
+	const actions = page.getByRole("group", { name: `Actions pour ${title}` });
+	const download = actions.getByRole("link", { name: "Télécharger", exact: true });
+	const streaming = actions.getByRole("button", { name: "Regarder en streaming", exact: true });
+	const tmdb = actions.getByRole("button", { name: "TMDB", exact: true });
+	const titleElement = row.getByText(title, { exact: true });
+	await expect(titleElement).toBeVisible();
+	await activate(titleElement);
+
+	if (!mobile) {
+		await expect(actions).toBeVisible();
+		await expect(toggle).toHaveCount(0);
+		const list = page.locator(".movie-list");
+		await list.evaluate(element => { element.style.width = "599px"; });
+		await expect(toggle).toBeVisible();
+		await expect(actions).toHaveCount(0);
+		await toggle.focus();
+		await page.keyboard.press("Enter");
+		await expect(download).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(streaming).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(tmdb).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(toggle).toBeFocused();
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await activate(toggle);
+		await expect(actions).toBeVisible();
+		await list.evaluate(element => { element.style.width = "600px"; });
+		await expect(row.getByRole("group")).toBeVisible();
+		await expect(page.locator(".movie-list-actions-popover")).toHaveCount(0);
+	} else {
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(actions).toHaveCount(0);
+		await expect(titleElement).toHaveCSS("text-overflow", "ellipsis");
+		expect(await titleElement.evaluate(element => element.scrollWidth)).toBeGreaterThan(
+			await titleElement.evaluate(element => element.clientWidth),
+		);
+		const shortRow = page.getByRole("listitem").filter({ hasText: "Film de test 02" });
+		expect((await row.boundingBox()).height).toBe((await shortRow.boundingBox()).height);
+		await activate(toggle);
+		await expect(actions).toBeVisible();
+		expect((await actions.boundingBox()).y).toBeGreaterThan((await toggle.boundingBox()).y + (await toggle.boundingBox()).height);
+		await expect.poll(() => actions.locator(":scope > :is(a, button)").evaluateAll(buttons => {
+			const boxes = buttons.map(button => button.getBoundingClientRect());
+			const menu = buttons[0].closest(".movie-list-actions-popover").getBoundingClientRect();
+			return boxes.every(box => box.top === boxes[0].top && box.left >= menu.left && box.right <= menu.right);
+		})).toBe(true);
+		await activate(titleElement);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await activate(toggle);
+	}
+
+	await expect(streaming).toBeEnabled();
+	await expect(download.locator(".v-icon")).toBeVisible();
+	await expect(streaming.locator(".v-icon")).toBeVisible();
+	expect(await actions.locator(":scope > :is(a, button, [role='separator'])").evaluateAll(elements =>
+		elements.map(element => element.getAttribute("aria-label") ?? element.getAttribute("role"))))
+		.toEqual(["Télécharger", "Regarder en streaming", "separator", "TMDB", "AlloCiné", "IMDb"]);
+	expect(downloads).toEqual([]);
+	const downloading = page.waitForEvent("download");
+	await activate(download);
+	expect((await downloading).suggestedFilename()).toBe("Film de test 01.avi");
+	expect(downloads).toEqual(["http://localhost:4173/api/movies/72545/download"]);
+	if (mobile) { await expect(toggle).toHaveAttribute("aria-expanded", "false"); }
+
+	for (const [label, url, target] of [
+		["TMDB", "https://www.themoviedb.org/movie/72545?language=fr", "themoviedb"],
+		["AlloCiné", "http://www.allocine.fr/film/fichefilm_gen_cfilm=144687.html", "allocine"],
+		["IMDb", "https://www.imdb.com/title/tt1397514", "imdb"],
+	]) {
+		await context.route(requestUrl => requestUrl.href === url, route => route.fulfill({ body: label }));
+		if (mobile) { await activate(toggle); }
+		const opening = page.waitForEvent("popup");
+		await activate(actions.getByRole("button", { name: label, exact: true }));
+		const popup = await opening;
+		await expect(popup).toHaveURL(url);
+		expect(await popup.evaluate(() => window.name)).toBe(target);
+		await popup.close();
+		if (mobile) { await expect(toggle).toHaveAttribute("aria-expanded", "false"); }
+	}
+	if (!mobile) {
+		const opening = page.waitForEvent("popup");
+		await tmdb.click({ button: "middle" });
+		const popup = await opening;
+		await expect(popup).toHaveURL("https://www.themoviedb.org/movie/72545?language=fr");
+		expect(await popup.evaluate(() => window.name)).toBe("");
+		await popup.close();
+	}
+});
+
+test.describe("films : lecteur vidéo", () => {
+	test.use({ httpCredentials: { username: "alice", password: "test-alice" } });
+
+	async function openPlayer(page, testInfo, title, movieId) {
+		const downloadRequests = [];
+		const downloads = [];
+		page.on("download", download => downloads.push(download));
+		page.on("request", request => {
+			const { pathname } = new URL(request.url());
+			if (/^\/api\/movies\/[^/]+\/download$/.test(pathname)) { downloadRequests.push(pathname); }
+		});
+		await page.goto("/#/movies");
+		await page.getByRole("textbox", { name: "Rechercher...", exact: true }).fill(title);
+		const row = page.getByRole("listitem").filter({ has: page.getByText(title, { exact: true }) });
+		const mobile = testInfo.project.name === "mobile";
+		const menu = row.getByRole("button", { name: `Actions pour ${title}` });
+		const watch = page.getByRole("group", { name: `Actions pour ${title}` })
+			.getByRole("button", { name: "Regarder en streaming", exact: true });
+		if (mobile) { await menu.tap(); }
+		const stream = page.waitForResponse(response =>
+			new URL(response.url()).pathname === `/api/movies/${movieId}/stream` && response.ok());
+		if (mobile) {
+			await watch.tap();
+			await expect(menu).toHaveAttribute("aria-expanded", "false");
+		} else {
+			await watch.press("Enter");
+		}
+		const dialog = page.getByRole("dialog", { name: title, exact: true });
+		await expect(dialog).toBeVisible();
+		expect((await stream).request().resourceType()).toBe("media");
+		return { dialog, activator: mobile ? menu : watch, downloadRequests, downloads };
+	}
+
+	test("lecture et déplacement dans le WebM", async ({ page }, testInfo) => {
+		const { dialog, activator, downloadRequests, downloads } = await openPlayer(page, testInfo, "Film de test 22", "72566");
+		const video = dialog.locator("video");
+		await expect(video).toBeVisible();
+		await expect.poll(() => video.evaluate(element => !element.paused && element.currentTime > 0)).toBe(true);
+		const seekTime = await video.evaluate(element => new Promise(resolve => {
+			element.addEventListener("seeked", () => resolve(element.currentTime), { once: true });
+			element.currentTime = 8;
+		}));
+		expect(seekTime).toBeCloseTo(8, 1);
+		await expect.poll(() => video.evaluate(element => !element.paused && element.currentTime > 8)).toBe(true);
+		await expect(dialog.getByRole("alert")).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+		await expect(page.locator("video")).toHaveCount(0);
+		await expect(activator).toBeFocused();
+		expect(downloadRequests).toEqual([]);
+		expect(downloads).toEqual([]);
+	});
+
+	for (const [title, movieId, extension] of [
+		["Film de test 23", "72567", "avi"],
+		["Film de test 24", "72568", "mkv"],
+	]) {
+		test(`message et téléchargement de secours pour le ${extension.toUpperCase()}`, async ({ page }, testInfo) => {
+			const { dialog, activator, downloadRequests, downloads } = await openPlayer(page, testInfo, title, movieId);
+			await expect(dialog.getByRole("alert")).toContainText("Impossible de lire ce film");
+			expect(downloadRequests).toEqual([]);
+			expect(downloads).toEqual([]);
+			const link = dialog.getByRole("link", { name: "Télécharger le film", exact: true });
+			const downloading = page.waitForEvent("download");
+			const close = dialog.getByRole("button", { name: "Fermer", exact: true });
+			if (testInfo.project.name === "mobile") {
+				await link.tap();
+			} else {
+				await link.click();
+			}
+			const download = await downloading;
+			expect(new URL(download.url()).pathname).toBe(`/api/movies/${movieId}/download`);
+			expect(download.suggestedFilename()).toBe(`${title}.${extension}`);
+			expect(await download.failure()).toBeNull();
+			await close.click();
+			await expect(dialog).toBeHidden();
+			await expect(activator).toBeFocused();
+		});
+	}
 });
 
 test("administration : scripts et styles différés, configuration et historique", async ({ page }) => {
