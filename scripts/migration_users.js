@@ -1,20 +1,18 @@
 #!/usr/bin/env node
-"use strict";
-
 /* eslint-disable no-console, no-sync */
 
-const fs = require("node:fs/promises");
-const { randomUUID } = require("node:crypto");
-const { isDeepStrictEqual } = require("node:util");
-const _ = require("lodash");
-const yargs = require("yargs");
+import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import _ from "lodash";
+import yargs from "yargs";
 
-const { LoadConfiguration } = require("../server/services/load-configuration.js");
-const { Database } = require("../server/services/database.js");
-const { UsersStore } = require("../server/stores/users.store");
+import { LoadConfiguration } from "../server/services/load-configuration.js";
+import { Database } from "../server/services/database.js";
+import { UsersStore } from "../server/stores/users.store.js";
 
 function validateAndReturnParams() {
-	return yargs
+	return yargs(process.argv.slice(2))
 		.locale("fr")
 		.usage("usage : $0 [options]")
 		.epilog("Exécuter application arrêtée. Destination vide ou seul compte initial inchangé. JSON conservés.")
@@ -38,14 +36,17 @@ function validateAndReturnParams() {
 		.argv;
 }
 
-class Migration {
+export class Migration {
+	#file;
+	#loadConfiguration;
+
 	constructor({ file, config }) {
-		this.file = file;
-		this.loadConfiguration = new LoadConfiguration(config);
+		this.#file = file;
+		this.#loadConfiguration = new LoadConfiguration(config);
 	}
 	async execute() {
-		const configLoader = await this.loadConfiguration.load();
-		const users = JSON.parse(await fs.readFile(this.file, "utf8"));
+		const configLoader = await this.#loadConfiguration.load();
+		const users = JSON.parse(await fs.readFile(this.#file, "utf8"));
 		if (!_.isPlainObject(users) || Object.keys(users).length === 0) {
 			throw new Error("La source doit être une collection json-db de comptes non vide");
 		}
@@ -107,11 +108,9 @@ class Migration {
 	}
 }
 
-if (require.main === module) {
+if (import.meta.main) {
 	new Migration(validateAndReturnParams()).execute().catch((error) => {
 		console.error(error.message);
 		process.exitCode = 1;
 	});
 }
-
-module.exports = { Migration };

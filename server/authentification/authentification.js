@@ -1,9 +1,7 @@
-"use strict";
+import express from "express";
+import expressBasicAuth from "express-basic-auth";
 
-const express = require("express");
-const expressBasicAuth = require("express-basic-auth");
-
-async function authentificationRouterFactory({ usersStore }) {
+export async function authentificationRouterFactory({ usersStore }) {
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
 
@@ -21,5 +19,3 @@ async function authentificationRouterFactory({ usersStore }) {
 
 	return router;
 }
-
-module.exports = { authentificationRouterFactory };

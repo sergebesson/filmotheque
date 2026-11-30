@@ -20,11 +20,13 @@ sexe:
   type: string
   enum: [ F, M ]
 avatar_id:
-  description: identifiant de l'avatar
+  description: Identifiant sans chemin (lettres ASCII, chiffres, tiret ou tiret bas)
   type: string
+  pattern: '^[A-Za-z0-9_-]+$'
 avatar_format:
-  description: format de l'avatar (png, svg, etc...)
+  description: Extension sans point ni chemin (lettres ASCII ou chiffres)
   type: string
+  pattern: '^[A-Za-z0-9]+$'
   default: svg
 is_admin:
   description: l'utilisateur est-il administrateur ?
@@ -104,6 +106,85 @@ user_update:
       $ref: "#/avatar_id"
     avatar_format:
       $ref: "#/avatar_format"
+
+user_write_error:
+  type: object
+  additionalProperties: false
+  required: [ status, error_description, errors ]
+  properties:
+    status: { type: integer, enum: [ 400 ] }
+    error_description: { type: string, enum: [ Bad Request ] }
+    errors: { type: array, minItems: 1 }
+
+user_write_validation_errors:
+  type: array
+  items:
+    type: object
+    additionalProperties: false
+    required: [ path, message, errorCode ]
+    properties:
+      path: { type: string }
+      message: { type: string }
+      errorCode: { type: string }
+
+user_write_malformed_json_errors:
+  type: array
+  maxItems: 1
+  items:
+    type: object
+    additionalProperties: false
+    required: [ codeError, messageError ]
+    properties:
+      codeError: { type: string, enum: [ badJson ] }
+      messageError: { type: string, enum: [ body is not json ] }
+
+user_create_duplicate_errors:
+  type: array
+  maxItems: 1
+  items:
+    type: object
+    additionalProperties: false
+    required: [ errorCode, message ]
+    properties:
+      errorCode: { type: string, enum: [ alreadyExists ] }
+      message: { type: string, enum: [ user already exists ] }
+
+user_transfer:
+  type: object
+  additionalProperties: false
+  required: [ format, version, users ]
+  properties:
+    format:
+      type: string
+      enum: [ filmotheque-users ]
+    version:
+      type: integer
+      enum: [ 1 ]
+    users:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [ name, password, pseudo, active, description, sexe, avatar_id, avatar_format ]
+        properties:
+          name:
+            $ref: "#/name"
+          password:
+            $ref: "#/password"
+          pseudo:
+            $ref: "#/pseudo"
+          active:
+            type: boolean
+          description:
+            $ref: "#/description"
+          sexe:
+            $ref: "#/sexe"
+          avatar_id:
+            description: À l’import, identifiant simple sans chemin (lettres ASCII, chiffres, tiret ou tiret bas)
+            type: string
+          avatar_format:
+            description: À l’import, extension sans point ni chemin (lettres ASCII ou chiffres)
+            type: string
 
 avatar:
   type: string

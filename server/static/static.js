@@ -1,8 +1,6 @@
-"use strict";
+import express from "express";
 
-const express = require("express");
-
-function staticRouterFactory({ configLoader }, clientDirectory) {
+export function staticRouterFactory({ configLoader }, clientDirectory) {
 
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
@@ -17,5 +15,3 @@ function staticRouterFactory({ configLoader }, clientDirectory) {
 
 	return router;
 }
-
-module.exports = { staticRouterFactory };

@@ -2,16 +2,19 @@
 	"name": "@sbesson/filmotheque",
 	"version": "1.5.0",
 	"description": "Présentation de mes films",
+	"type": "module",
 	"main": "index.js",
 	"scripts": {
 		"postinstall": "npm --prefix www install",
-		"test": "npm run build && npm run test:server && npm run test:client && npm run test:client:empty",
+		"test": "npm run build && npm run test:server && npm run test:client && npm run test:client:empty && npm run test:client:transfer",
 		"test:server": "node --test --test-concurrency=1 server/tests/*.test.js",
 		"test:client:empty": "npm --prefix www run test:empty",
+		"test:client:transfer": "npm --prefix www test -- --config=playwright.transfer.config.js",
 		"client:install": "npm --prefix www ci",
 		"build": "npm --prefix www run build",
 		"build:watch": "npm --prefix www run build:watch",
 		"test:client": "npm --prefix www test --",
+		"typecheck:server": "tsc --project tsconfig.server.json",
 		"typecheck:search": "npm --prefix www run typecheck:search",
 		"prestart": "npm run build",
 		"start": "URL_SERVER=localhost node index.js",
@@ -34,36 +37,34 @@
 	},
 	"homepage": "git+ssh://git@github.com/sergebesson/filmotheque#readme",
 	"dependencies": {
-		"@sbesson/configuration-loader": "^1.0.1",
+		"@sbesson/configuration-loader": "^2.0.0",
 		"ajv": "8.20.0",
-		"ajv-formats": "2.1.1",
+		"ajv-formats": "^3.0.1",
 		"compression": "^1.7.4",
-		"decamelize-keys": "^1.1.1",
-		"escape-string-regexp": "4.0.0",
-		"express": "^4.18.2",
+		"express": "^5.3.0",
 		"express-basic-auth": "^1.2.0",
-		"express-openapi-validator": "^4.13.8",
+		"express-openapi-validator": "5.6.2",
 		"fast-glob": "^3.2.12",
+		"js-yaml": "^5.5.0",
 		"lmdb": "3.5.11",
 		"lodash": "^4.17.19",
-		"markdown-it": "^13.0.1",
-		"remove-accents": "0.4.4",
-		"require-glob": "^4.1.0",
-		"require-yml": "^2.0.0",
+		"markdown-it": "^15.0.3",
+		"remove-accents": "^0.5.0",
 		"serve-favicon": "^2.5.0",
 		"swagger-parser": "^10.0.3",
-		"swagger-ui-express": "^4.6.0",
-		"traverse": "^0.6.7",
+		"swagger-ui-express": "^5.0.1",
 		"winston": "^3.8.2",
-		"yargs": "^17.6.2"
+		"yargs": "^18.2.0"
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
-		"eslint": "10.15.0",
-		"eslint-plugin-n": "18.5.0",
-		"globals": "13.24.0"
+		"@types/lodash": "^4.17.28",
+		"eslint": "^10.16.0",
+		"eslint-plugin-n": "^18.6.0",
+		"globals": "^17.14.0",
+		"typescript": "^7.0.2"
 	},
 	"engines": {
-		"node": "^20.19.0 || >=22.12.0"
+		"node": ">=24.2.0"
 	}
 }

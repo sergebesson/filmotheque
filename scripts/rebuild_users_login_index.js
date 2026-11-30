@@ -1,12 +1,11 @@
-"use strict";
 /* eslint-disable no-console */
 
-const yargs = require("yargs");
-const { LoadConfiguration } = require("../server/services/load-configuration");
-const { Database } = require("../server/services/database");
-const { UsersStore } = require("../server/stores/users.store");
+import yargs from "yargs";
+import { LoadConfiguration } from "../server/services/load-configuration.js";
+import { Database } from "../server/services/database.js";
+import { UsersStore } from "../server/stores/users.store.js";
 
-async function rebuildUsersLoginIndex({ config }) {
+export async function rebuildUsersLoginIndex({ config }) {
 	const configLoader = await new LoadConfiguration(config).load();
 	const database = await Database.open({ configLoader });
 	try {
@@ -16,8 +15,8 @@ async function rebuildUsersLoginIndex({ config }) {
 	}
 }
 
-if (require.main === module) {
-	const params = yargs
+if (import.meta.main) {
+	const params = yargs(process.argv.slice(2))
 		.locale("fr")
 		.usage("usage : $0 --config <fichier>")
 		.epilog("Exécuter application arrêtée. Reconstruit uniquement l’index, sans modifier les comptes ni les JSON.")
@@ -41,5 +40,3 @@ if (require.main === module) {
 			process.exitCode = 1;
 		});
 }
-
-module.exports = { rebuildUsersLoginIndex };

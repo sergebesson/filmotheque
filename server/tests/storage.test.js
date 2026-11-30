@@ -1,29 +1,28 @@
-"use strict";
 /* eslint-disable no-sync */
 /* eslint max-lines: ["warn", { "max": 1100 }] -- Garde le parcours de reprise avec ses fixtures HTTP. */
 
-const { test, before, after } = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs/promises");
-const { COPYFILE_EXCL } = require("node:fs").constants;
-const { tmpdir } = require("node:os");
-const path = require("node:path");
-const { createHash } = require("node:crypto");
-const { request: httpRequest } = require("node:http");
-const { spawn, execFile } = require("node:child_process");
-const { once } = require("node:events");
-const { promisify } = require("node:util");
-const { open } = require("lmdb");
-const { Database } = require("../services/database");
-const { MoviesStore } = require("../stores/movies.store");
-const { UsersStore } = require("../stores/users.store");
-const { InfosStore } = require("../stores/infos.store");
-const { Server } = require("../server");
-const { Migration } = require("../../scripts/migration_users");
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs, { constants } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { spawn, execFile } from "node:child_process";
+import { once } from "node:events";
+import { promisify } from "node:util";
+import { open } from "lmdb";
+import { Database } from "../services/database.js";
+import { MoviesStore } from "../stores/movies.store.js";
+import { UsersStore } from "../stores/users.store.js";
+import { InfosStore } from "../stores/infos.store.js";
+import { Server } from "../server.js";
+import { Migration } from "../../scripts/migration_users.js";
 
+const { COPYFILE_EXCL } = constants;
 const runFile = promisify(execFile);
-const migrationScript = path.join(__dirname, "../../scripts/migration_users.js");
-const rebuildIndexScript = path.join(__dirname, "../../scripts/rebuild_users_login_index.js");
+const migrationScript = path.join(import.meta.dirname, "../../scripts/migration_users.js");
+const rebuildIndexScript = path.join(import.meta.dirname, "../../scripts/rebuild_users_login_index.js");
 
 const environment = {};
 before(() => {
@@ -69,10 +68,10 @@ async function reopen(context) {
 	context.moviesStore = new MoviesStore(context);
 }
 
-async function configuration(context) {
+async function configuration(context, moviesDirectory = path.join(context.directory, "films")) {
 	const file = path.join(context.directory, "configuration.json");
 	await fs.writeFile(file, JSON.stringify({
-		storage: { databaseDirectory: context.directory, moviesDirectory: path.join(context.directory, "films") },
+		storage: { databaseDirectory: context.directory, moviesDirectory },
 		server: { host: "localhost", port: 4173, url_server: "localhost", ssl: { enable: false }, closeTimeoutInMin: 0.001 },
 		logs: { file: path.join(context.directory, "server.log"), level: "error" },
 	}));
@@ -116,7 +115,7 @@ test("comptes : unicité atomique, UUID stable, logins exacts et validation", as
 	const { usersStore: users, database } = context;
 	const outcomes = await Promise.allSettled([ users.insert(profile("élise")), users.insert(profile("élise")) ]);
 	assert.equal(outcomes.filter((result) => result.status === "fulfilled").length, 1);
-	assert.equal(outcomes.find((result) => result.status === "rejected").reason.message, "alreadyExists");
+	assert.equal(outcomes.find((result) => result.status === "rejected").reason.code, "user_already_exists");
 	assert.equal(database.users.getCount(), 1);
 	assert.equal(database.usersByLogin.getCount(), 1);
 	const uuid = database.usersByLogin.get(hash("élise"));
@@ -152,10 +151,22 @@ test("comptes : unicité atomique, UUID stable, logins exacts et validation", as
 	assert.equal(context.database.usersByLogin.get(hash(longName)), undefined);
 	assert.equal(context.usersStore.getUserByName({ name: longName }), null);
 	await context.usersStore.insert(profile("serge"));
-	await assert.rejects(context.usersStore.delete({ name: "serge" }), /unauthorized/);
+	await assert.rejects(context.usersStore.delete({ name: "serge" }), { code: "admin_deletion_forbidden" });
 	assert.equal((await context.usersStore.update({ name: "serge", active: false })).active, true);
-	await assert.rejects(context.usersStore.update({ name: "inconnu" }), /userNotfound/);
-	await assert.rejects(context.usersStore.delete({ name: "inconnu" }), /userNotfound/);
+	await assert.rejects(context.usersStore.update({ name: "inconnu" }), { code: "user_not_found" });
+	await assert.rejects(context.usersStore.delete({ name: "inconnu" }), { code: "user_not_found" });
+});
+
+test("comptes : refuser une description absente sans écriture et accepter une chaîne vide", async(testContext) => {
+	const { database, usersStore } = await fixture(testContext);
+	const account = { name: "sans-description", password: "test-password", sexe: "F" };
+	await assert.rejects(usersStore.insert(account), { message: "invalidDocument" });
+	assert.equal(database.users.getCount(), 0);
+	assert.equal(database.usersByLogin.getCount(), 0);
+	await usersStore.insert({ ...account, description: "" });
+	const uuid = database.usersByLogin.get(hash(account.name));
+	assert.ok(uuid);
+	assert.equal(database.users.get(uuid).description, "");
 });
 
 test("comptes : rollback entre bases et collision sans accès au tiers", async(testContext) => {
@@ -280,14 +291,13 @@ test("index comptes CLI et HTTP 4173 : réparer l’accès admin, contrôler les
 	const json = path.join(context.directory, "users.documents.json");
 	await fs.writeFile(json, "JSON sentinelle à ne pas lire");
 	await context.database.close();
-	const endpoint = "http://localhost:4173/api/users/index/rebuild";
-	const request = (name, method = "POST") => fetch(endpoint, {
+	const request = (route, name, method = "POST") => fetch(`http://localhost:4173/api/users${route}`, {
 		method,
 		headers: name ? { Authorization: `Basic ${Buffer.from(`${name}:test-password`).toString("base64")}` } : {},
 	});
 	const blocked = await Server.createServerAndStart(config);
 	testContext.after(() => blocked.close());
-	assert.equal((await request("serge")).status, 401);
+	assert.equal((await request("/admin/index/rebuild", "serge")).status, 401);
 	await blocked.close();
 	const { stdout } = await runFile(process.execPath, [ rebuildIndexScript, "--config", config ]);
 	assert.match(stdout, /Index des logins reconstruit : 2 comptes/);
@@ -295,24 +305,22 @@ test("index comptes CLI et HTTP 4173 : réparer l’accès admin, contrôler les
 	testContext.after(() => server.close());
 	const { database, usersStore } = server.context;
 	assert.deepEqual(Array.from(database.usersByLogin.getRange()), expected);
-	assert.equal((await request()).status, 401);
-	assert.equal((await request("lectrice")).status, 401);
-	assert.equal((await request("serge", "GET")).status, 405);
-	assert.deepEqual(Array.from(database.usersByLogin.getRange()), expected);
-	database.root.transactionSync(() => {
-		database.usersByLogin.putSync(hash("lectrice"), usersStore.resolve("serge").uuid);
-		database.usersByLogin.putSync(hash("orphelin"), "absent");
-	});
-	const repaired = await request("serge");
+	database.root.transactionSync(() => database.usersByLogin.putSync(hash("orphelin"), "absent"));
+	assert.equal((await request("/index/rebuild", "serge")).status, 404);
+	assert.equal((await request("/admin/index/rebuild")).status, 401);
+	assert.equal((await request("/admin/index/rebuild", "lectrice")).status, 401);
+	assert.equal((await request("/admin/index/rebuild", "serge", "GET")).status, 405);
+	assert.equal(database.usersByLogin.get(hash("orphelin")), "absent");
+	database.root.transactionSync(() => database.usersByLogin.putSync(hash("lectrice"), usersStore.resolve("serge").uuid));
+	const repaired = await request("/admin/index/rebuild", "serge");
 	assert.equal(repaired.status, 200);
 	assert.deepEqual(await repaired.json(), { number_indexed_users: 2 });
 	assert.deepEqual(Array.from(database.usersByLogin.getRange()), expected);
-	assert.equal((await request("lectrice")).status, 401);
 	assert.equal(usersStore.checkAuthentification({ name: "lectrice", password: "test-password" }), true);
 	const failure = testContext.mock.method(database, "flush", async() => {
 		throw new Error("Durabilité non confirmée après commit LMDB");
 	});
-	const unconfirmed = await request("serge");
+	const unconfirmed = await request("/admin/index/rebuild", "serge");
 	assert.equal(unconfirmed.status, 500);
 	assert.deepEqual(await unconfirmed.json(), { status: 500, error_description: "Internal Server Error" });
 	failure.mock.restore();
@@ -343,9 +351,9 @@ test("HTTP 4173 : identité et droits restent propres à chaque requête entrela
 	for (const [ route, caller, other, expectedStatus, accountChange ] of [
 		[ "me", "lectrice", "serge", 200 ], [ "me", "serge", "lectrice", 200 ],
 		[ "me", "lectrice", "serge", 401, "delete" ],
-		[ "index/rebuild", "lectrice", "serge", 401 ],
-		[ "index/rebuild", "serge", "lectrice", 200 ],
-		[ "index/rebuild", "lectrice", "serge", 401, "delete" ],
+		[ "admin/index/rebuild", "lectrice", "serge", 401 ],
+		[ "admin/index/rebuild", "serge", "lectrice", 200 ],
+		[ "admin/index/rebuild", "lectrice", "serge", 401, "delete" ],
 		[ "me", "lectrice", "serge", 401, "replace" ],
 	]) {
 		const meRequest = route === "me";
@@ -844,7 +852,8 @@ test("migration : rollback global et erreur de durabilité après commit distinc
 test("HTTP 4173 : migration, catalogue vide, import manuel, arrêt et restauration LMDB", async(testContext) => {
 	const context = await fixture(testContext);
 	const maxKeySize = context.database.users.maxKeySize;
-	const config = await configuration(context);
+	const directory = path.join(context.directory, ".films");
+	const config = await configuration(context, directory);
 	await context.database.close();
 	const source = path.join(context.directory, "users.documents.json");
 	const documents = JSON.stringify({ serge: {
@@ -853,7 +862,6 @@ test("HTTP 4173 : migration, catalogue vide, import manuel, arrêt et restaurati
 	await fs.writeFile(source, documents);
 	await runFile(process.execPath, [ migrationScript, "--config", config, "--file", source ]);
 	await fs.writeFile(path.join(context.directory, "filmotheque.documents.json"), "catalogue JSON à ignorer");
-	const directory = path.join(context.directory, "films");
 	for (let index = 1; index <= 14; index++) {
 		await movieFile(directory, `Film ${String(15 - index).padStart(2, "0")} (2020) Sci @${index}.avi`);
 	}
@@ -863,7 +871,7 @@ test("HTTP 4173 : migration, catalogue vide, import manuel, arrêt et restaurati
 	await movieFile(directory, "Z Doublon (2020) Sci @1.avi", "Fichier écarté");
 	// eslint-disable-next-line id-length -- TZ est le nom standard de la variable d’environnement.
 	const childEnvironment = { ...process.env, TZ: "Europe/Paris" };
-	const child = spawn(process.execPath, [ path.join(__dirname, "../../index.js"), config ], {
+	const child = spawn(process.execPath, [ path.join(import.meta.dirname, "../../index.js"), config ], {
 		stdio: [ "ignore", "pipe", "pipe" ], env: childEnvironment,
 	});
 	let output = "";
@@ -921,11 +929,19 @@ test("HTTP 4173 : migration, catalogue vide, import manuel, arrêt et restaurati
 	assert.equal(await download.text(), "Un film de test");
 	assert.equal(download.headers.get("content-disposition"),
 		"attachment; filename=\"Film 14 (2020) Sci @1.avi\"");
-	assert.equal((await request("/api/movies/ancien-id/download")).ok, false);
+	const missingDownload = await request("/api/movies/ancien-id/download");
+	assert.deepEqual([ missingDownload.status, await missingDownload.json() ], [ 404, { status: 404, error_description: "Not Found" } ]);
 	const user = { ...profile("lectrice"), pseudo: "Lectrice" };
 	assert.equal((await request("/api/users", { method: "POST", body: JSON.stringify(user) })).status, 201);
 	assert.equal((await request("/api/users/me", {}, user.name)).status, 200);
-	assert.equal((await request("/api/movies/initialize", { method: "POST" }, user.name)).ok, false);
+	const notImported = "Film interdit (2020) Sci @999.avi";
+	await movieFile(directory, notImported);
+	const denied = await request("/api/movies/initialize", { method: "POST" }, user.name);
+	assert.equal(denied.status, 401);
+	assert.equal(denied.headers.get("www-authenticate"), null);
+	assert.deepEqual(await denied.json(), { status: 401, error_description: "Unauthorized" });
+	assert.deepEqual(await (await request("/api/movies?page_size=14&sort=date-added")).json(), all);
+	await fs.unlink(path.join(directory, notImported));
 	assert.equal((await request(`/api/users/${user.name}`, { method: "PATCH", body: JSON.stringify({ password: "changed-password", active: false }) })).status, 200);
 	assert.equal((await request("/api/users/me", {}, user.name)).status, 401);
 	assert.equal((await request("/api/users/me", {}, user.name, "changed-password")).status, 401);
@@ -949,8 +965,11 @@ test("HTTP 4173 : migration, catalogue vide, import manuel, arrêt et restaurati
 	const replacement = (await (await request("/api/movies?search=film%20renomme")).json()).movies;
 	assert.deepEqual(replacement.map((movie) => [ movie._id, movie.date_added ]), [ [ "1", "2025-02-03" ] ]);
 	const renamedDownload = await request("/api/movies/1/download");
+	assert.equal(renamedDownload.status, 200);
 	assert.equal(await renamedDownload.text(), "Un film de test");
-	assert.equal(renamedDownload.headers.get("content-disposition"), `attachment; filename="${renamed}"`);
+	const filename = /^attachment; filename="([^"]+)"(?:; filename\*=UTF-8''([^;]+))?$/
+		.exec(renamedDownload.headers.get("content-disposition"));
+	assert.equal(filename?.[2] ? decodeURIComponent(filename[2]) : filename?.[1], renamed);
 	const held = path.join(context.directory, "films-conserves");
 	await fs.rename(directory, held);
 	await fs.mkdir(directory);

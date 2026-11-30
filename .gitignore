@@ -1,7 +1,7 @@
 # Perso
 .vscode
-data/filmotheque\.*
-data/users\.*
+data/filmotheque*
+data/users*
 filmotheque-lmdb/
 data/ssl/serge.famille-besson.com
 

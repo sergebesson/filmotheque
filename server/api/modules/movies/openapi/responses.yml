@@ -5,6 +5,28 @@ initialization_report:
       schema:
         $ref: "schemas.yml#/initialization_report"
 
+initialization_unauthorized:
+  description: >-
+    Sans identifiants valides, le corps est vide et la réponse contient le challenge Basic.
+    Un lecteur authentifié reçoit le corps JSON car l’import est réservé à l’administrateur.
+  headers:
+    WWW-Authenticate:
+      schema:
+        type: string
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description ]
+        properties:
+          status:
+            type: integer
+            enum: [ 401 ]
+          error_description:
+            type: string
+            enum: [ Unauthorized ]
+
 movie_list:
   description: liste des films
   content:
@@ -19,3 +41,15 @@ movie_download:
       schema:
         type: string
         format: binary
+
+movie_not_found:
+  description: Le film demandé n’existe pas dans le catalogue
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description ]
+        properties:
+          status: { type: integer, enum: [ 404 ] }
+          error_description: { type: string, enum: [ Not Found ] }

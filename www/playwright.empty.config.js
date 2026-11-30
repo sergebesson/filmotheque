@@ -5,5 +5,5 @@ export default defineConfig({
 	...config,
 	testIgnore: [],
 	testMatch: "**/empty-catalogue.spec.js",
-	webServer: { ...config.webServer, command: "node tests/server.cjs --empty" },
+	webServer: { ...config.webServer, command: "node tests/server.js --empty" },
 });

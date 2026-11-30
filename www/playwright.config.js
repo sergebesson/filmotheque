@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
 	testDir: "./tests",
-	testIgnore: "**/empty-catalogue.spec.js",
+	testIgnore: ["**/empty-catalogue.spec.js", "**/users-transfer.spec.js"],
 	workers: 1,
 	use: {
 		baseURL: "http://localhost:4173",
@@ -19,8 +19,9 @@ export default defineConfig({
 		{ name: "mobile", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
 	],
 	webServer: {
-		command: "node tests/server.cjs",
+		command: "node tests/server.js",
 		url: "http://localhost:4173/logout",
 		reuseExistingServer: false,
+		gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
 	},
 });

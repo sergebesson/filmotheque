@@ -1,7 +1,6 @@
-"use strict";
 /* eslint-disable no-console, no-process-exit*/
 
-const { Server } = require("./server/server");
+import { Server } from "./server/server.js";
 
 Server.createServerAndStart(process.argv[2])
 	.catch((error) => {

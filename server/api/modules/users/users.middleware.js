@@ -1,8 +1,6 @@
-"use strict";
+import _ from "lodash";
 
-const _ = require("lodash");
-
-function sendUsersListWithPagination({ usersStore }) {
+export function sendUsersListWithPagination({ usersStore }) {
 	return (request, response) => {
 		const search = request.query.search;
 		const pageSize = request.query.page_size;
@@ -20,11 +18,7 @@ function sendUsersListWithPagination({ usersStore }) {
 			page_size: pageSize,
 			total_pages: Math.ceil(users.length / pageSize),
 			total_users: users.length,
-			users: _.slice(users, begin, end),
+			users: users.slice(begin, end),
 		});
 	};
 }
-
-module.exports = {
-	sendUsersListWithPagination,
-};

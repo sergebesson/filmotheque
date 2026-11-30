@@ -1,20 +1,36 @@
-"use strict";
 /* eslint-disable no-sync */
 
-const path = require("path");
-const fs = require("node:fs/promises");
-const Ajv = require("ajv");
-const ajvFormats = require("ajv-formats");
-const { searchDocuments } = require("../services/search");
+import path from "node:path";
+import fs from "node:fs/promises";
+import Ajv from "ajv";
+import ajvFormats from "ajv-formats";
+import { searchDocuments } from "../services/search.js";
 
-class MoviesStore {
+/**
+ * @typedef {object} MovieDocument
+ * @property {string} _id
+ * @property {string} title
+ * @property {string} [categories]
+ * @property {string} file_name
+ * @property {string} date_added
+ * @property {string} themoviedb_id
+ * @property {string} [allocine_id]
+ * @property {string} [imdb_id]
+ * @property {number} size
+ */
+
+export class MoviesStore {
+	#database;
+	#logger;
+	#importPromise = null;
+	#validate;
+
 	constructor({ database, logger }) {
-		this.database = database;
-		this.logger = logger;
-		this.importPromise = null;
+		this.#database = database;
+		this.#logger = logger;
 		const ajv = new Ajv({ allErrors: true });
 		ajvFormats(ajv);
-		this.validate = ajv.compile({
+		this.#validate = ajv.compile({
 			type: "object",
 			properties: {
 				_id: { type: "string" },
@@ -36,17 +52,17 @@ class MoviesStore {
 	async initialize() {}
 
 	importMovies({ directory }) {
-		if (this.importPromise) {
+		if (this.#importPromise) {
 			return Promise.reject(new Error("importInProgress"));
 		}
-		this.importPromise = this.database.run(() => this.importDirectory(directory))
+		this.#importPromise = this.#database.run(() => this.#importDirectory(directory))
 			.finally(() => {
-				this.importPromise = null;
+				this.#importPromise = null;
 			});
-		return this.importPromise;
+		return this.#importPromise;
 	}
 
-	async importDirectory(directory) {
+	async #importDirectory(directory) {
 		const regExp = /\s*(.*\S)\s*(\(\d\d-\d\d\)|\(\d{4}\))\s*(\S*)\s*(.+)/;
 		const fileNames = (await fs.readdir(directory)).sort();
 		const inventory = await Promise.all(fileNames.map(async(fileName) => {
@@ -84,7 +100,7 @@ class MoviesStore {
 			const movie = entry.document;
 			if (entry.error) {
 				badFiles.push(entry.error);
-			} else if (!this.validate(movie)) {
+			} else if (!this.#validate(movie)) {
 				moviesInError.push({ error: "invalidDocument", document: movie });
 			} else if (movies.has(movie._id)) {
 				badFiles.push({ file_name: movie.file_name,
@@ -95,7 +111,7 @@ class MoviesStore {
 			}
 		}
 		for (const error of badFiles) {
-			this.logger.log("warn", `films ${error.file_name} en erreur: ${error.error}`);
+			this.#logger.log("warn", `films ${error.file_name} en erreur: ${error.error}`);
 		}
 		const report = {
 			bad_files: badFiles,
@@ -107,28 +123,34 @@ class MoviesStore {
 		if (movies.size === 0) {
 			return { ...report, success: false, refusal_reason: "Aucun film valide trouvé ; catalogue conservé" };
 		}
-		this.database.root.transactionSync(() => {
-			this.database.movies.clearSync();
+		this.#database.root.transactionSync(() => {
+			this.#database.movies.clearSync();
 			for (const [ id, movie ] of movies) {
-				this.database.movies.putSync(id, movie);
+				this.#database.movies.putSync(id, movie);
 			}
 		});
-		await this.database.flush();
+		await this.#database.flush();
 		return report;
 	}
 
+	/**
+	 * Recherche dans le titre (`title`) et les catégories (`categories`).
+	 * @param {import("../services/search.js").SearchOptions<MovieDocument>} options
+	 * @returns {MovieDocument[]} Documents films complets tels qu’ils sont stockés.
+	 */
 	search({ query, search }) {
-		const documents = Array.from(this.database.movies.getRange(), ({ value }) => value);
+		const documents = Array.from(
+			/** @type {Iterable<{value: MovieDocument}>} */ (this.#database.movies.getRange()),
+			({ value }) => value,
+		);
 		return searchDocuments(documents, [ "title", "categories" ], { query, search });
 	}
 
 	get({ id }) {
-		return this.database.movies.get(id);
+		return this.#database.movies.get(id);
 	}
 
 	count() {
-		return this.database.movies.getCount();
+		return this.#database.movies.getCount();
 	}
 }
-
-module.exports = { MoviesStore };

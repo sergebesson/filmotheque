@@ -5,6 +5,8 @@ import MovieListToolsBar from "./modules/movie-list/components/movie-list-tools-
 const Users = () => import("./modules/users/users.vue");
 const UserToolsBar = () => import("./modules/users/components/user-tools-bar.vue");
 const UserDetail = () => import("./modules/users/components/user-detail.vue");
+const UserTransfer = () => import("./modules/users/user-transfer.vue");
+const UserTransferToolsBar = () => import("./modules/users/components/user-transfer-tools-bar.vue");
 
 const router = createRouter({
 	history: createWebHashHistory(),
@@ -23,6 +25,9 @@ const router = createRouter({
 		}, {
 			name: "users-create", path: "create", component: UserDetail, props: { createMode: true },
 		}],
+	}, {
+		name: "users-transfer", path: "/users/transfer",
+		components: { "tools-bar": UserTransferToolsBar, main: UserTransfer },
 	}],
 });
 

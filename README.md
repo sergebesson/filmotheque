@@ -192,9 +192,10 @@ des composants pour mettre à jour l'affichage dès qu'une donnée change.
 Le développement (installation, lint, compilation et tests) utilise **Node 24 ≥24.11** ;
 `.nvmrc` permet de sélectionner cette branche avec `nvm use` après `nvm install`.
 Le manifeste client exige **22.x à partir de 22.22, ou ≥24.11**, conformément aux
-dépendances d'outillage de Vue Router 5. Le manifeste du serveur conserve
-**20.x à partir de 20.19, ou ≥22.12** pour servir un client déjà compilé ;
-`npm start` reconstruit le client et nécessite donc le Node d'outillage.
+dépendances d'outillage de Vue Router 5. Le manifeste racine exige
+**Node ≥24.2.0** pour servir un client déjà compilé et exécuter les scripts de
+comptes, qui utilisent `import.meta.main`. La commande `npm start` reconstruit
+le client et nécessite donc le Node d'outillage.
 Le client dispose de ses propres dépendances et de son propre `package-lock.json`,
 dans `www`, séparément des dépendances du serveur à la racine.
 
@@ -212,6 +213,10 @@ L'option `--ignore-scripts` désactive l'installation automatique du client.
 `npm start` compile le client avant de démarrer Express sur `http://localhost:8080`,
 avec l'authentification existante. Pour utiliser une configuration spécifique,
 exécuter `npm run build` puis `URL_SERVER=localhost node index.js chemin/configuration.json`.
+
+Les fichiers YAML restent pris en charge. Depuis `@sbesson/configuration-loader` 2.0.0,
+certaines valeurs YAML sont interprétées différemment : par exemple, `port: 04173`
+vaut `2171` (octal). Écrire `port: 4173` pour un port décimal.
 
 Le stockage est désormais dans le sous-répertoire `filmotheque-lmdb` du
 `storage.databaseDirectory` configuré ; ce répertoire est exclu de Git.
@@ -291,12 +296,42 @@ commité si des films ont été retenus. Vérifier les téléchargements par TMD
 Voir la [procédure de sauvegarde et de reprise](docs/reprise-lmdb.md) avant toute
 intervention sur les données habituelles.
 
+#### Import et export des utilisateurs
+
+Dans le menu administrateur, ouvrir **import / export**. L’onglet **Exporter**
+télécharge tous les comptes actifs et inactifs dans un JSON, sans les films.
+Le fichier n’est pas chiffré et contient les mots de passe en clair. Utiliser
+HTTPS hors développement local et conserver le fichier sur un support privé chiffré.
+
+Dans **Importer**, choisir un JSON exporté par Filmothèque et vérifier le nombre
+de comptes. **Importer les comptes** ajoute seulement les logins manquants, sans
+changer la casse ni les accents, et affiche le nombre de comptes ajoutés et ignorés.
+
+Par protection, l’import est limité à **100 Kio (102 400 octets)**. Au-delà,
+l’interface refuse le fichier avant l’envoi ; si l’API est appelée directement,
+elle répond `413` sans modifier les comptes. Ce plafond ne s’applique pas à
+l’export : un fichier plus volumineux reste téléchargeable, mais ne peut pas être
+réimporté tel quel avec la limite actuelle. Ce JSON ne remplace pas un
+[cliché LMDB](docs/reprise-lmdb.md).
+
+Pour **Remplacer les comptes**, exporter d’abord les comptes de destination, puis
+utiliser l’action et la confirmation distinctes. Les comptes ordinaires absents
+du fichier sont supprimés et ceux de même login sont remplacés. L’administrateur
+de destination, ses identifiants et les films restent inchangés. Le fichier doit
+contenir au moins un compte ordinaire. L’API active ce mode uniquement avec
+`POST /api/users/admin/import?mode=replace` et renvoie le nombre de comptes retirés
+et importés (`number_removed` et `number_imported`).
+
+La liste se rafraîchit à sa prochaine ouverture. Une durabilité non confirmée ne
+signifie pas que l’import a été annulé. Vérifier la liste avant toute nouvelle
+tentative si le résultat est incertain : le fichier n’est jamais renvoyé automatiquement.
+
 #### Reconstruction de l’index des comptes
 
 `users` reste la source de vérité. En cas d’index `usersByLogin` incomplet ou
-incorrect, l’administrateur peut appeler **`POST /api/users/index/rebuild`**, sans
-corps de requête, depuis la documentation interactive `/api`. La réponse contient
-`number_indexed_users`. Les accès anonymes ou non administrateurs sont refusés.
+incorrect, l’administrateur peut appeler **`POST /api/users/admin/index/rebuild`**,
+sans corps de requête, depuis la documentation interactive `/api`. La réponse
+contient `number_indexed_users`. Les accès anonymes ou non administrateurs sont refusés.
 Le contrôle d’accès utilise le compte identifié par l’authentification de chaque
 requête, indépendamment des autres requêtes reçues pendant la lecture du corps JSON.
 `GET /api/users/me` utilise aussi cette identité propre à la requête, sans utilisateur
@@ -315,7 +350,7 @@ Vérifier la destination choisie et les surcharges d’environnement, notamment
 opérateur, pas un arrêt effectué par le script. Aucune authentification HTTP n’est
 requise par le script ; son exécution exige l’accès local aux fichiers LMDB.
 
-Les deux accès appellent `UsersStore.rebuildLoginIndex()` : vidage de l’index puis
+L’API et le script appellent `UsersStore.rebuildLoginIndex()` : vidage de l’index puis
 reconstruction depuis les noms exacts et UUID existants, dans une transaction
 unique. Une entrée absente, incorrecte ou orpheline est réparée ; aucun compte,
 film ou JSON n’est modifié. Une base de comptes vide donne un index vide, sans
@@ -338,10 +373,9 @@ npm test
 ```
 
 Le lint utilise ESLint 10 et deux configurations flat indépendantes :
-`eslint.config.js` (serveur/scripts CommonJS) et `www/eslint.config.js` (JS/CJS/Vue).
-Les commandes et exclusions historiques sont conservées, y compris les deux
-configurations elles-mêmes ; `data`, les fichiers cachés ordinaires et
-les sorties générées ne sont pas ajoutés au contrôle. Les globals Node des tests
+`eslint.config.js` (serveur et scripts ESM) et `www/eslint.config.js` (JS/Vue).
+Le lint vérifie aussi les deux configurations. Il exclut `data`, les fichiers
+cachés ordinaires et les sorties générées. Les globals Node des tests
 et de Playwright restent limités aux fichiers concernés, pas aux composants Vue.
 Les presets récents sont ajustés pour conserver les anciennes règles et leurs
 sévérités, dont `vue/no-mutating-props` avec `shallowOnly: true`. Le durcissement
@@ -409,12 +443,12 @@ n'est pas automatiquement sélectionnée par VS Code comme un `jsconfig.json` ou
 `tsconfig.json`. L'alignement du projet actif de l'éditeur n'est pas configuré ici.
 
 `npm test` compile le client, lance les tests serveur LMDB, puis les suites
-Playwright ordinaires et catalogue vide, successivement. `npm run test:server`
-utilise de vraies bases LMDB dans des répertoires temporaires et le vrai serveur
-HTTP sur 4173 ; `npm run test:client` et `npm run test:client:empty` réutilisent la
-dernière compilation. Ne pas lancer ces trois commandes en parallèle : elles
-partagent le port 4173. Les tests serveur, comme les autres outils de développement,
-s’exécutent sous Node 24 ≥24.11 ; les exigences du serveur livré restent inchangées.
+Playwright ordinaires, catalogue vide et transfert des utilisateurs, successivement.
+`npm run test:server` utilise de vraies bases LMDB temporaires et le serveur HTTP
+sur 4173. `npm run test:client`, `npm run test:client:empty` et
+`npm run test:client:transfer` réutilisent la dernière compilation. Ne pas lancer
+ces suites en parallèle : elles partagent le port 4173. Les tests serveur, comme
+les autres outils de développement, s’exécutent sous Node 24 ≥24.11.
 
 Les tests Playwright démarrent le vrai serveur Express sur le port **4173**, avec
 des bases et des fichiers de films temporaires supprimés à l'arrêt. Ils couvrent
@@ -422,6 +456,10 @@ les parcours films et utilisateurs sans utiliser les données de `data`. Le port
 4173 doit être libre ; un serveur déjà lancé n'est pas réutilisé. Ne pas lancer
 ces tests contre l'application normale de `npm start` sur 8080. Les deux serveurs
 servent toutefois le même `www/dist`, reconstruit par `npm test`.
+
+La suite du transfert démarre successivement une source et une destination LMDB
+distinctes pour chaque profil Playwright. Le JSON de test est supprimé après
+lecture et les traces réseau de cette suite sont désactivées.
 
 Pour utiliser le Chromium déjà installé sur ce runner plutôt que le télécharger :
 

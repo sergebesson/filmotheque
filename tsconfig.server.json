@@ -1,0 +1,14 @@
+{
+	"compilerOptions": {
+		"allowJs": true,
+		"checkJs": false,
+		"noEmit": true,
+		"strict": true,
+		"target": "ES2024",
+		"module": "NodeNext",
+		"lib": ["ES2024"],
+		"skipLibCheck": true
+	},
+	"include": ["server/**/*.js"],
+	"exclude": ["server/tests/**"]
+}

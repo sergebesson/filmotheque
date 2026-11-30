@@ -3,7 +3,102 @@ tags:
     description: Gestion des utilisateurs
 
 paths:
-  /index/rebuild:
+  /admin/export:
+    get:
+      tags: [ users, administration ]
+      summary: Télécharge les comptes actifs et inactifs
+      description: >-
+        Réservé à l’administrateur. Le fichier contient les mots de passe en clair.
+        Utiliser HTTPS hors développement local et conserver le fichier sur un support privé chiffré.
+      responses:
+        200:
+          description: Instantané des comptes, sans UUID, index ni films
+          headers:
+            Content-Disposition:
+              description: Pièce jointe filmotheque-utilisateurs-AAAA-MM-JJ.json
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum: [ no-store ]
+          content:
+            application/json:
+              schema:
+                $ref: "schemas.yml#/user_transfer"
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
+        500:
+          $ref: "responses.yml#/user_export_failed"
+
+  /admin/import:
+    post:
+      tags: [ users, administration ]
+      summary: Ajoute ou remplace les comptes ordinaires
+      description: >-
+        Réservé à l’administrateur. Les logins sont comparés sans normaliser la casse
+        ni les accents. Le fichier entier est validé avant écriture et traité en une
+        transaction, sans modifier les films. Le JSON est limité à 100 Kio.
+        Exporter la destination avant tout remplacement. En cas de durabilité non
+        confirmée, vérifier la destination sans rejouer automatiquement la requête.
+      parameters:
+        - name: mode
+          in: query
+          description: >-
+            add ignore les logins existants. replace retire tous les comptes ordinaires
+            de destination et importe ceux du fichier, sans modifier l’administrateur
+            de destination. replace exige au moins un compte ordinaire dans le fichier.
+          schema:
+            type: string
+            enum: [ add, replace ]
+            default: add
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "schemas.yml#/user_transfer"
+      responses:
+        200:
+          description: Import terminé et synchronisation disque confirmée
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [ no-store ]
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ number_imported ]
+                oneOf:
+                  - required: [ number_skipped ]
+                  - required: [ number_removed ]
+                properties:
+                  number_imported:
+                    type: integer
+                    minimum: 0
+                  number_skipped:
+                    description: Comptes ignorés en mode add
+                    type: integer
+                    minimum: 0
+                  number_removed:
+                    description: Comptes ordinaires retirés en mode replace, y compris ceux dont le login est réimporté
+                    type: integer
+                    minimum: 0
+        400:
+          $ref: "responses.yml#/user_import_bad_request"
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
+        413:
+          $ref: "responses.yml#/user_import_too_large"
+        415:
+          $ref: "responses.yml#/user_import_unsupported_media_type"
+        500:
+          $ref: "responses.yml#/user_import_failed"
+
+  /admin/index/rebuild:
     post:
       tags: [ users, administration ]
       summary: Reconstruit l’index des logins depuis les comptes
@@ -67,6 +162,8 @@ paths:
       responses:
         200:
           $ref: "responses.yml#/avatar"
+        404:
+          $ref: "responses.yml#/user_not_found"
 
   /:
     summary: Gestion des utilisateurs
@@ -82,6 +179,8 @@ paths:
       responses:
         200:
           $ref: "responses.yml#/user_list"
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
     post:
       tags: [ users, administration ]
       summary: création d'un utilisateur
@@ -91,6 +190,14 @@ paths:
       responses:
         201:
           $ref: "responses.yml#/user_detail"
+        400:
+          $ref: "responses.yml#/user_create_bad_request"
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
+        413:
+          $ref: "responses.yml#/user_write_too_large"
+        415:
+          $ref: "responses.yml#/user_write_unsupported_media_type"
 
   /{name}:
     summary: Gestion d'un utilisateur
@@ -104,6 +211,8 @@ paths:
       responses:
         204:
           description: l'utilisateur existe
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
         404:
           description: l'utilisateur n'existe pas
     get:
@@ -113,6 +222,10 @@ paths:
       responses:
         200:
           $ref: "responses.yml#/user_detail"
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
+        404:
+          $ref: "responses.yml#/user_not_found"
     patch:
       tags: [ users, administration ]
       summary: modification d'un utilisateur
@@ -122,6 +235,16 @@ paths:
       responses:
         200:
           $ref: "responses.yml#/user_detail"
+        400:
+          $ref: "responses.yml#/user_update_bad_request"
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
+        404:
+          $ref: "responses.yml#/user_not_found"
+        413:
+          $ref: "responses.yml#/user_write_too_large"
+        415:
+          $ref: "responses.yml#/user_write_unsupported_media_type"
     delete:
       tags: [ users, administration ]
       summary: suppression d'un utilisateur
@@ -129,3 +252,7 @@ paths:
       responses:
         204:
           description: utilisateur supprimé
+        401:
+          $ref: "responses.yml#/user_admin_unauthorized"
+        404:
+          $ref: "responses.yml#/user_not_found"

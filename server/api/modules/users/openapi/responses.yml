@@ -5,6 +5,69 @@ user_detail:
       schema:
         $ref: "./schemas.yml#/user_detail"
 
+user_create_bad_request:
+  description: Login déjà utilisé, JSON mal formé ou requête de création invalide
+  content:
+    application/json:
+      schema:
+        allOf:
+          - $ref: "schemas.yml#/user_write_error"
+          - properties:
+              errors:
+                oneOf:
+                  - $ref: "schemas.yml#/user_create_duplicate_errors"
+                  - $ref: "schemas.yml#/user_write_malformed_json_errors"
+                  - $ref: "schemas.yml#/user_write_validation_errors"
+
+user_update_bad_request:
+  description: JSON mal formé ou requête de modification invalide
+  content:
+    application/json:
+      schema:
+        allOf:
+          - $ref: "schemas.yml#/user_write_error"
+          - properties:
+              errors:
+                oneOf:
+                  - $ref: "schemas.yml#/user_write_malformed_json_errors"
+                  - $ref: "schemas.yml#/user_write_validation_errors"
+
+user_not_found:
+  description: Le compte demandé n’existe pas
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description ]
+        properties:
+          status: { type: integer, enum: [ 404 ] }
+          error_description: { type: string, enum: [ Not Found ] }
+
+user_write_too_large:
+  description: Le corps JSON dépasse 100 Kio
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description ]
+        properties:
+          status: { type: integer, enum: [ 413 ] }
+          error_description: { type: string, enum: [ Payload Too Large ] }
+
+user_write_unsupported_media_type:
+  description: Le type de contenu n’est pas pris en charge
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description ]
+        properties:
+          status: { type: integer, enum: [ 415 ] }
+          error_description: { type: string, enum: [ Unsupported Media Type ] }
+
 user_infos:
   description: informations de l'utilisateur connecté
   content:
@@ -40,3 +103,109 @@ login_index_error:
             enum: [ 401, 500 ]
           error_description:
             type: string
+
+user_admin_unauthorized:
+  description: >-
+    Sans identifiants valides, le corps est vide et la réponse contient le challenge Basic.
+    Un lecteur authentifié reçoit le corps JSON sur une opération réservée à l’administrateur.
+    La suppression du compte administrateur est également refusée avec ce corps JSON.
+    Une réponse à HEAD ne contient jamais de corps.
+  headers:
+    WWW-Authenticate:
+      schema:
+        type: string
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description ]
+        properties:
+          status:
+            type: integer
+            enum: [ 401 ]
+          error_description:
+            type: string
+            enum: [ Unauthorized ]
+
+user_import_bad_request:
+  description: >-
+    Import refusé avant écriture. no_ordinary_users est réservé au mode remplacement.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description, code ]
+        properties:
+          status: { type: integer, enum: [ 400 ] }
+          error_description: { type: string, enum: [ Bad Request ] }
+          code:
+            type: string
+          entry:
+            description: Numéro de l’entrée invalide ou répétée dans le fichier, en commençant à 1
+            type: integer
+            minimum: 1
+        oneOf:
+          - required: [ entry ]
+            properties:
+              code: { enum: [ invalid_user, duplicate_login ] }
+          - not:
+              required: [ entry ]
+            properties:
+              code: { enum: [ invalid_json, invalid_import, no_ordinary_users ] }
+
+user_import_too_large:
+  description: Import refusé avant écriture, le corps dépasse 100 Kio.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description, code ]
+        properties:
+          status: { type: integer, enum: [ 413 ] }
+          error_description: { type: string, enum: [ Payload Too Large ] }
+          code: { type: string, enum: [ import_too_large ] }
+
+user_import_unsupported_media_type:
+  description: Import refusé avant écriture, type ou encodage non pris en charge.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description, code ]
+        properties:
+          status: { type: integer, enum: [ 415 ] }
+          error_description: { type: string, enum: [ Unsupported Media Type ] }
+          code: { type: string, enum: [ unsupported_media_type ] }
+
+user_import_failed:
+  description: >-
+    import_not_committed : aucune écriture validée. durability_unconfirmed : commit effectué,
+    synchronisation disque non confirmée. import_outcome_unknown : résultat incertain.
+    Dans les deux derniers cas, vérifier la destination avant toute nouvelle tentative.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description, code ]
+        properties:
+          status: { type: integer, enum: [ 500 ] }
+          error_description: { type: string, enum: [ Internal Server Error ] }
+          code: { type: string, enum: [ import_not_committed, durability_unconfirmed, import_outcome_unknown ] }
+
+user_export_failed:
+  description: Échec de l’export, sans données de compte ni en-tête de pièce jointe.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [ status, error_description, code ]
+        properties:
+          status: { type: integer, enum: [ 500 ] }
+          error_description: { type: string, enum: [ Internal Server Error ] }
+          code: { type: string, enum: [ export_failed ] }

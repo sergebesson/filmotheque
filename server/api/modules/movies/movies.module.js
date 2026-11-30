@@ -1,15 +1,13 @@
-"use strict";
+import express from "express";
 
-const express = require("express");
+import { sendMoviesListWithPagination, downloadMovie } from "./movies.middleware.js";
 
-const { sendMoviesListWithPagination, downloadMovie } = require("./movies.middleware");
-
-const authorizedRoutes = {
+export const authorizedRoutes = {
 	admin: [ "/initialize" ],
 	all: [ "/?", "/[^/]+/download" ],
 };
 
-function routerFactory({ moviesStore, configLoader, logger }) {
+export function routerFactory({ moviesStore, configLoader, logger }) {
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
 
@@ -25,8 +23,3 @@ function routerFactory({ moviesStore, configLoader, logger }) {
 
 	return router;
 }
-
-module.exports = {
-	authorizedRoutes,
-	routerFactory,
-};

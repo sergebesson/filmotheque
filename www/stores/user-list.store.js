@@ -24,7 +24,9 @@ const userListStore = {
 		loading: false,
 		updating: false,
 		updateFailed: false,
+		refreshOnOpen: false,
 	}),
+	invalidate() { this.state.refreshOnOpen = true; },
 	/** Charge la page suivante, sauf pendant loading ou si la dernière page est atteinte. */
 	async nextPage() {
 		if (this.state.loading || this.state.page >= this.state.totalPages) {
@@ -40,6 +42,7 @@ const userListStore = {
 
 	/** Remplace les utilisateurs en page 1, concatène les pages suivantes ; conserve le filtre. */
 	async getUsers(page = 1) {
+		const { refreshOnOpen } = this.state;
 		try {
 			this.state.loading = true;
 			const params = {
@@ -54,15 +57,18 @@ const userListStore = {
 				method: this.configuration.apiMethod, url: this.configuration.apiUrl, params,
 			});
 			if (search !== this.state.search) {
-				/* search a été modifié pendant la requête, on ne tient pas compte de cette requête
-				   et on reste en loading */
+				/* La recherche a changé pendant la requête. On ignore la réponse.
+				   Le bloc finally remet loading à false. */
 				return;
 			}
 			this.state.page = data.page;
 			this.state.totalPages = data.total_pages;
 			this.state.users =
 					this.state.page === 1 ? data.users : this.state.users.concat(data.users);
-			if (this.state.page === 1) { this.state.updateFailed = false; }
+			if (this.state.page === 1) {
+				this.state.updateFailed = false;
+				if (refreshOnOpen) { this.state.refreshOnOpen = false; }
+			}
 		} catch (error) {
 			eventBus.emit(eventName.ERROR, { message: "Impossible de récupérer la liste des utilisateurs", error });
 		} finally {

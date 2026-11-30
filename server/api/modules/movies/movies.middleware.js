@@ -1,9 +1,6 @@
-"use strict";
+import _ from "lodash";
 
-const _ = require("lodash");
-const path = require("path");
-
-function sendMoviesListWithPagination({ moviesStore }) {
+export function sendMoviesListWithPagination({ moviesStore }) {
 	return (request, response) => {
 		const search = request.query.search;
 		const sort = request.query.sort;
@@ -26,12 +23,12 @@ function sendMoviesListWithPagination({ moviesStore }) {
 			page_size: pageSize,
 			total_pages: Math.ceil(movies.length / pageSize),
 			total_movies: movies.length,
-			movies: _.slice(movies, begin, end),
+			movies: movies.slice(begin, end),
 		});
 	};
 }
 
-function downloadMovie({ moviesStore, configLoader, logger }) {
+export function downloadMovie({ moviesStore, configLoader, logger }) {
 	return (request, response, next) => {
 		const movie = moviesStore.get({ id: request.params.id });
 		if (!movie) {
@@ -40,13 +37,6 @@ function downloadMovie({ moviesStore, configLoader, logger }) {
 		response.on("finish", () => {
 			logger.log("debug", `${request.auth.user} stops download '${movie.file_name}'`);
 		});
-		response.download(
-			path.join(configLoader.getValue("storage.moviesDirectory"), movie.file_name),
-		);
+		response.download(movie.file_name, { root: configLoader.getValue("storage.moviesDirectory") });
 	};
 }
-
-module.exports = {
-	sendMoviesListWithPagination,
-	downloadMovie,
-};
