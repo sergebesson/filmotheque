@@ -13,6 +13,7 @@
 		"client:install": "npm --prefix www ci",
 		"build": "npm --prefix www run build",
 		"build:watch": "npm --prefix www run build:watch",
+		"deploy_hew2": "bash -c 'exec scripts/deploy.sh \"${1:-}\" --ssh hew@hew2 --dest /home/www/sites/besson/famille-besson.com/serge/FTP/node/app/filmotheque \"${@:2}\"' deploy_hew2",
 		"test:client": "npm --prefix www test --",
 		"typecheck:server": "tsc --project tsconfig.server.json",
 		"typecheck:search": "npm --prefix www run typecheck:search",

@@ -26,6 +26,7 @@ la protection des données, la restauration et le retour au stockage JSON.
     - [Structure de la page](#structure-de-la-page)
     - [Les stores](#les-stores-1)
     - [Installation et démarrage](#installation-et-démarrage)
+    - [Déploiement d’une révision](#déploiement-dune-révision)
     - [Vérifications](#vérifications)
 
 <!-- /TOC -->
@@ -241,6 +242,60 @@ Les redémarrages conservent le catalogue LMDB existant.
 Dans un deuxième terminal, `npm run build:watch` reconstruit le client à chaque
 modification. Recharger le navigateur pour voir le résultat ; aucun autre serveur
 web n'est nécessaire. Les URL avec hash (`#/movies`, `#/users/list`, etc.) sont conservées.
+
+#### Déploiement d’une révision
+
+Lancer [`scripts/deploy.sh`](scripts/deploy.sh) depuis la racine du dépôt, avec
+[`deploy-remote.sh`](scripts/deploy-remote.sh) à côté. La révision Git, la destination
+SSH et le chemin absolu d’installation sont obligatoires.
+
+```sh
+scripts/deploy.sh v2.0.1 \
+  --ssh hew@hew2 \
+  --dest /home/www/sites/besson/famille-besson.com/serge/FTP/node/app/filmotheque
+```
+
+Le raccourci npm pour hew2 utilise cet hôte et ce chemin. La révision reste
+obligatoire.
+
+```sh
+npm run deploy_hew2 -- v2.0.1
+```
+
+La machine de compilation doit disposer de Git, Bash, OpenSSH, `tar`, `sha256sum`,
+de Node et npm compatibles avec la révision, et du SIMD WebAssembly requis par Vite.
+Sur le serveur, le script utilise le `node` et le `npm` du profil Bash de connexion.
+S’ils sont absents et que nvm est installé, il charge la version par défaut de nvm
+pour la durée de la commande. Le compte SSH doit pouvoir écrire dans le
+répertoire parent de la destination. La cible doit disposer de `tar`, `sha256sum`,
+`flock`, GNU `mv` avec l’option `--no-copy` et d’un accès aux paquets npm de production.
+
+Le script extrait le commit dans un dossier temporaire, compile le client depuis
+son verrou et transfère l’archive complète. Sur la cible, il installe les dépendances
+serveur à partir du verrou, puis publie le répertoire. Lors d’un remplacement,
+l’ancienne installation est conservée au chemin de sauvegarde affiché. Le champ
+`filmothequeCommit` du `package.json` installé indique le commit publié.
+
+Si `mv` propose `--exchange`, le script vérifie que le système de fichiers permet
+l’échange atomique avant de l’utiliser. En l’absence de cette option, il renomme
+l’ancienne installation vers la sauvegarde, puis met la nouvelle en place. Le
+chemin d’installation est brièvement absent entre ces deux opérations. Si le
+second renommage échoue, le script restaure l’ancienne installation. Si la
+restauration échoue, la sauvegarde est conservée au chemin affiché.
+
+La configuration d’instance, les données LMDB et les films sont à placer hors du
+répertoire d’installation. Celui-ci contient le fichier de valeurs par défaut que le
+serveur charge au démarrage. Si Filmothèque tourne déjà, l’arrêter manuellement
+avant de remplacer son répertoire. Serge lance ensuite l’application sur hew2 depuis
+le répertoire de travail suivant, avec le Node configuré dans Screen.
+
+```sh
+cd /home/www/sites/besson/famille-besson.com/serge/FTP/node
+node app/filmotheque/ data/filmotheque/configuration.json
+```
+
+Cette commande utilise le client précompilé. `npm start` déclenche une compilation
+via `prestart` dans le dépôt de développement.
 
 #### Migration ponctuelle des comptes JSON
 
