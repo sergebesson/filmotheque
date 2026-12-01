@@ -4,6 +4,9 @@
 		"moviesDirectory": "data/films",
 		"databaseDirectory": "data"
 	},
+	"statistics": {
+		"viewingWindowDays": 30
+	},
 	"server": {
 		"port": 8080,
 		"host": "localhost",

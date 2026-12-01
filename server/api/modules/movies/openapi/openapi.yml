@@ -90,3 +90,31 @@ paths:
               schema:
                 type: string
               example: "bytes */1024"
+
+  /{movie_id}/viewing:
+    parameters:
+      - $ref: "parameters.yml#/movie_id"
+    post:
+      tags: [ movies ]
+      summary: Signale le premier démarrage effectif du lecteur
+      description: >-
+        Le film et le compte authentifié déterminent la fenêtre de déduplication,
+        calculée depuis le dernier visionnage compté pour cette paire.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        204:
+          description: Visionnage pris en compte ou déjà compté
+        400:
+          description: Corps de requête invalide
+        401:
+          description: Identifiants absents ou invalides
+        404:
+          $ref: "responses.yml#/movie_stream_not_found"
+        500:
+          description: Échec de l'enregistrement du visionnage

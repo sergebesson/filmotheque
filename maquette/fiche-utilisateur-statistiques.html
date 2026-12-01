@@ -1,0 +1,305 @@
+<section id="filmotheque-user-stats-mock" lang="fr" aria-labelledby="mock-users-title">
+  <header class="mock-header">
+    <h1 id="mock-users-title">Gestion des utilisateurs</h1>
+  </header>
+
+  <div class="mock-panels">
+    <div class="mock-list" role="group" aria-label="Compte à afficher">
+      <div class="mock-list-header" aria-hidden="true">
+        <span></span><span>nom</span><span>mdp</span><span>pseudo</span><span>description</span>
+      </div>
+      <button class="mock-user" type="button" value="alice" aria-pressed="true" aria-controls="mock-user-detail" aria-label="Sélectionner alice">
+        <span class="mock-avatar" aria-hidden="true">A</span><span>alice</span><span aria-hidden="true">••••••</span><span>Lucioles</span><span>Compte d’Alice</span>
+      </button>
+      <button class="mock-user" type="button" value="bruno" aria-pressed="false" aria-controls="mock-user-detail" aria-label="Sélectionner bruno">
+        <span class="mock-avatar" aria-hidden="true">B</span><span>bruno</span><span aria-hidden="true">••••••</span><span>Cinéphile</span><span>Compte de Bruno</span>
+      </button>
+      <button class="mock-user" type="button" value="diane" aria-pressed="false" aria-controls="mock-user-detail" aria-label="Sélectionner diane">
+        <span class="mock-avatar" aria-hidden="true">D</span><span>diane</span><span aria-hidden="true">••••••</span><span>Diane</span><span>Compte de Diane</span>
+      </button>
+    </div>
+
+    <section class="mock-detail" id="mock-user-detail" aria-labelledby="mock-user-name">
+      <header class="mock-toolbar">
+        <h2 id="mock-user-name">alice</h2>
+        <div class="mock-actions" aria-hidden="true">
+          <span class="mock-disabled"><i data-lucide="check"></i></span>
+          <span><i data-lucide="trash-2"></i></span>
+          <span><i data-lucide="x"></i></span>
+        </div>
+      </header>
+
+      <dl class="mock-counters" aria-label="Totaux cumulés du compte">
+        <div>
+          <dt>
+            <button type="button" class="mock-counter-icon" aria-label="Téléchargements" data-tooltip="Téléchargements">
+              <i data-lucide="download" aria-hidden="true"></i>
+            </button>
+          </dt>
+          <dd id="mock-downloads">9</dd>
+        </div>
+        <div>
+          <dt>
+            <button type="button" class="mock-counter-icon" aria-label="Visionnages" data-tooltip="Visionnages">
+              <i data-lucide="play" aria-hidden="true"></i>
+            </button>
+          </dt>
+          <dd id="mock-viewings">18</dd>
+        </div>
+      </dl>
+      <span class="mock-announcement" role="status"></span>
+
+      <div class="mock-fields">
+        <div class="mock-active"><span aria-hidden="true"></span>actif</div>
+        <div class="mock-field">
+          <label for="mock-user-password">Mot de passe *</label>
+          <div class="mock-password">
+            <input id="mock-user-password" type="password" value="******" readonly>
+            <i data-lucide="eye" aria-hidden="true"></i>
+          </div>
+        </div>
+        <div class="mock-field">
+          <label for="mock-user-pseudo">Pseudo</label>
+          <input id="mock-user-pseudo" value="Lucioles" readonly>
+        </div>
+        <div class="mock-field">
+          <label for="mock-user-description">Description *</label>
+          <input id="mock-user-description" value="Compte d’Alice" readonly>
+        </div>
+        <div class="mock-field">
+          <label for="mock-user-gender">Genre *</label>
+          <div class="mock-password">
+            <input id="mock-user-gender" value="Femme" readonly>
+            <i data-lucide="chevron-down" aria-hidden="true"></i>
+          </div>
+        </div>
+        <p class="mock-required">* obligatoire</p>
+      </div>
+    </section>
+  </div>
+</section>
+
+<style>
+  #filmotheque-user-stats-mock {
+    color-scheme: light dark;
+    --app-surface: light-dark(#fff, #211c19);
+    --app-text: light-dark(#29211c, #f3e8df);
+    --app-muted: light-dark(#62554d, #c8b7aa);
+    --app-primary: light-dark(#8b4513, #f1ad77);
+    --app-line: light-dark(#e6ddd6, #493b32);
+    --app-subtle: light-dark(#faf6f2, #2d2520);
+    --app-list-head: light-dark(#e8dace, #46352b);
+    --app-selected: light-dark(#fceaea, #4a2e2e);
+    color: var(--app-text);
+    background: var(--app-surface);
+    border: 1px solid var(--app-line);
+    border-radius: 8px;
+    overflow: hidden;
+    font: 400 14px/1.45 Roboto, system-ui, sans-serif;
+  }
+  #filmotheque-user-stats-mock *, #filmotheque-user-stats-mock *::after { box-sizing: border-box; }
+  #filmotheque-user-stats-mock .mock-header {
+    display: flex;
+    align-items: center;
+    min-height: 65px;
+    padding: 8px 90px 8px 20px;
+    border-bottom: 1px solid var(--app-line);
+  }
+  #filmotheque-user-stats-mock h1, #filmotheque-user-stats-mock h2 {
+    margin: 0;
+    color: var(--app-primary);
+    font-size: 20px;
+    font-weight: 500;
+  }
+  #filmotheque-user-stats-mock .mock-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(46%, 400px);
+    gap: 10px;
+    padding: 5px;
+  }
+  #filmotheque-user-stats-mock .mock-list, #filmotheque-user-stats-mock .mock-detail {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--app-line);
+    border-radius: 8px 8px 0 0;
+    background: var(--app-surface);
+  }
+  #filmotheque-user-stats-mock .mock-list-header, #filmotheque-user-stats-mock .mock-user {
+    display: grid;
+    grid-template-columns: 30px minmax(50px, .7fr) minmax(50px, .65fr) minmax(60px, 1fr) minmax(60px, 1.3fr);
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 5px 12px;
+    text-align: left;
+  }
+  #filmotheque-user-stats-mock .mock-list-header { background: var(--app-list-head); font-weight: 500; }
+  #filmotheque-user-stats-mock .mock-user {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--app-line);
+    background: var(--app-surface);
+    color: inherit;
+    font: inherit;
+  }
+  #filmotheque-user-stats-mock .mock-user > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  #filmotheque-user-stats-mock .mock-user:hover { background: var(--app-subtle); }
+  #filmotheque-user-stats-mock .mock-user[aria-pressed="true"] { background: var(--app-selected); font-weight: 500; }
+  #filmotheque-user-stats-mock .mock-user:focus-visible { outline: 2px solid var(--app-primary); outline-offset: -2px; }
+  #filmotheque-user-stats-mock .mock-avatar {
+    display: grid;
+    place-items: center;
+    width: 29px;
+    height: 29px;
+    border-radius: 50%;
+    background: var(--app-list-head);
+    color: var(--app-primary);
+  }
+  #filmotheque-user-stats-mock .mock-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 64px;
+    padding: 8px 14px;
+  }
+  #filmotheque-user-stats-mock .mock-actions { display: flex; align-items: center; gap: 18px; color: var(--app-primary); }
+  #filmotheque-user-stats-mock .mock-actions span { display: inline-flex; }
+  #filmotheque-user-stats-mock .mock-disabled { opacity: .4; }
+  #filmotheque-user-stats-mock svg { width: 18px; height: 18px; flex: none; }
+  #filmotheque-user-stats-mock .mock-counters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0 14px 12px;
+    border: 1px solid var(--app-line);
+    border-radius: 6px;
+    background: var(--app-subtle);
+  }
+  #filmotheque-user-stats-mock .mock-counters > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 2px 6px;
+  }
+  #filmotheque-user-stats-mock .mock-counters > div + div { border-inline-start: 1px solid var(--app-line); }
+  #filmotheque-user-stats-mock .mock-counter-icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 32px;
+    border: 0;
+    border-radius: 4px;
+    padding: 0;
+    background: transparent;
+    color: var(--app-muted);
+  }
+  #filmotheque-user-stats-mock .mock-counter-icon svg { width: 18px; height: 18px; }
+  #filmotheque-user-stats-mock dd {
+    margin: 0;
+    color: var(--app-primary);
+    font-size: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  @media (pointer: coarse) {
+    #filmotheque-user-stats-mock .mock-counter-icon { width: 44px; height: 44px; }
+  }
+  #filmotheque-user-stats-mock .mock-fields { display: grid; gap: 13px; padding: 0 14px 15px; }
+  #filmotheque-user-stats-mock .mock-active { display: flex; align-items: center; gap: 7px; min-height: 29px; }
+  #filmotheque-user-stats-mock .mock-active span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 34px;
+    height: 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--app-primary) 40%, var(--app-surface));
+  }
+  #filmotheque-user-stats-mock .mock-active span::after {
+    content: "";
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--app-primary);
+  }
+  #filmotheque-user-stats-mock .mock-field { border-bottom: 1px solid var(--app-line); padding-bottom: 4px; min-width: 0; }
+  #filmotheque-user-stats-mock .mock-field label, #filmotheque-user-stats-mock .mock-required { color: var(--app-muted); font-size: 12px; }
+  #filmotheque-user-stats-mock .mock-required { margin: 0; }
+  #filmotheque-user-stats-mock .mock-field input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    padding: 1px 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  #filmotheque-user-stats-mock .mock-password { display: flex; align-items: center; color: var(--app-text); }
+  #filmotheque-user-stats-mock .mock-password svg { color: var(--app-muted); }
+  #filmotheque-user-stats-mock .mock-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  @media (max-width: 960px) {
+    #filmotheque-user-stats-mock .mock-list-header, #filmotheque-user-stats-mock .mock-user {
+      grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr);
+    }
+    #filmotheque-user-stats-mock .mock-list-header > :nth-child(n+4),
+    #filmotheque-user-stats-mock .mock-user > :nth-child(n+4) { display: none; }
+  }
+  @media (max-width: 720px) {
+    #filmotheque-user-stats-mock .mock-panels { grid-template-columns: minmax(0, 1fr); }
+    #filmotheque-user-stats-mock .mock-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #filmotheque-user-stats-mock .mock-list-header, #filmotheque-user-stats-mock .mock-user > :nth-child(n+3) { display: none; }
+    #filmotheque-user-stats-mock .mock-user { grid-template-columns: minmax(0, 1fr); min-height: 44px; text-align: center; }
+    #filmotheque-user-stats-mock .mock-user > .mock-avatar { display: none; }
+  }
+  @media (max-width: 370px) {
+    #filmotheque-user-stats-mock .mock-header { padding-inline-end: 60px; }
+  }
+</style>
+
+<script>
+  {
+    const root = document.getElementById("filmotheque-user-stats-mock");
+    const accounts = {
+      alice: { pseudo: "Lucioles", description: "Compte d’Alice", gender: "Femme", downloads: 9, viewings: 18 },
+      bruno: { pseudo: "Cinéphile", description: "Compte de Bruno", gender: "Homme", downloads: 6, viewings: 14 },
+      diane: { pseudo: "Diane", description: "Compte de Diane", gender: "Femme", downloads: 0, viewings: 0 },
+    };
+    const buttons = root.querySelectorAll(".mock-user");
+    const name = root.querySelector("#mock-user-name");
+    const downloads = root.querySelector("#mock-downloads");
+    const viewings = root.querySelector("#mock-viewings");
+    const pseudo = root.querySelector("#mock-user-pseudo");
+    const description = root.querySelector("#mock-user-description");
+    const gender = root.querySelector("#mock-user-gender");
+    const announcement = root.querySelector(".mock-announcement");
+    const format = new Intl.NumberFormat("fr");
+
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        const account = accounts[button.value];
+        for (const item of buttons) item.setAttribute("aria-pressed", String(item === button));
+        name.textContent = button.value;
+        downloads.textContent = format.format(account.downloads);
+        viewings.textContent = format.format(account.viewings);
+        pseudo.value = account.pseudo;
+        description.value = account.description;
+        gender.value = account.gender;
+        announcement.textContent = `Compte ${button.value}. Téléchargements : ${downloads.textContent}. Visionnages : ${viewings.textContent}.`;
+      });
+    }
+  }
+</script>

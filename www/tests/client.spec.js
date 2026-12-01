@@ -97,28 +97,29 @@ test.describe("flash : fermeture et consultation ultérieure", () => {
 });
 
 test("films : pagination, recherche et chargement complet", async ({ page }, testInfo) => {
+	await page.setViewportSize({ ...page.viewportSize(), height: 400 });
 	await page.goto("/");
+	const list = page.locator(".movie-list .infinite-list");
+	const rows = page.locator(".movie-list-item");
 	await expect(page.getByText("Film de test 01", { exact: true })).toBeVisible();
-	await expect(page.locator(".movie-list-item")).toHaveCount(3);
+	await expect(rows).toHaveCount(6);
+	expect(await list.evaluate(el => el.scrollTop)).toBe(0);
 	await expect(page.getByText("17 mars 2026", { exact: true })).toBeVisible();
 	await expect(page.getByText("Film de test 01.avi - 1 Mio", { exact: true })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("movies.png"), animations: "disabled" });
-	const viewport = page.viewportSize();
-	await page.setViewportSize({ ...viewport, height: 240 });
-	await page.locator(".infinite-list").evaluate((list) => { list.scrollTop = list.scrollHeight; });
-	await expect(page.locator(".movie-list-item")).toHaveCount(6);
+	await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+	await expect(rows).toHaveCount(9);
 	await page.getByRole("textbox", { name: "Rechercher...", exact: true }).fill("Film de test 17");
-	await expect(page.locator(".movie-list-item")).toHaveCount(1);
+	await expect(rows).toHaveCount(1);
 	await expect(page.getByText("Film de test 17", { exact: true })).toBeVisible();
-	await page.setViewportSize(viewport);
 	await page.getByRole("button", { name: "Vider Rechercher...", exact: true }).click();
 	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toHaveValue("");
-	await expect(page.locator(".movie-list-item")).toHaveCount(3);
+	await expect(rows).toHaveCount(6);
 	await page.getByRole("textbox", { name: "Rechercher...", exact: true }).fill("Introuvable");
 	await expect(page.getByText("Aucun film", { exact: true })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("empty.png"), animations: "disabled" });
 	await page.getByRole("button", { name: "Tout charger", exact: true }).click();
-	await expect(page.locator(".movie-list-item")).toHaveCount(24);
+	await expect(rows).toHaveCount(24);
 	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toHaveValue("");
 });
 
@@ -248,31 +249,81 @@ test.describe("films : lecteur vidéo", () => {
 		const watch = page.getByRole("group", { name: `Actions pour ${title}` })
 			.getByRole("button", { name: "Regarder en streaming", exact: true });
 		if (mobile) { await menu.tap(); }
-		const stream = page.waitForResponse(response =>
-			new URL(response.url()).pathname === `/api/movies/${movieId}/stream` && response.ok());
-		if (mobile) {
-			await watch.tap();
-			await expect(menu).toHaveAttribute("aria-expanded", "false");
-		} else {
-			await watch.press("Enter");
-		}
 		const dialog = page.getByRole("dialog", { name: title, exact: true });
-		await expect(dialog).toBeVisible();
-		expect((await stream).request().resourceType()).toBe("media");
-		return { dialog, activator: mobile ? menu : watch, downloadRequests, downloads };
+		const open = async () => {
+			const stream = page.waitForResponse(response =>
+				new URL(response.url()).pathname === `/api/movies/${movieId}/stream` && response.ok());
+			if (mobile) {
+				await watch.tap();
+				await expect(menu).toHaveAttribute("aria-expanded", "false");
+			} else {
+				await watch.press("Enter");
+			}
+			await expect(dialog).toBeVisible();
+			expect((await stream).request().resourceType()).toBe("media");
+		};
+		await open();
+		return { dialog, activator: mobile ? menu : watch, downloadRequests, downloads, reopen: async () => {
+			if (mobile) { await menu.tap(); }
+			await open();
+		} };
 	}
 
+	function observeViewings(page) {
+		const viewings = [];
+		page.on("response", response => {
+			const { pathname } = new URL(response.url());
+			if (pathname.endsWith("/viewing") || pathname === "/api/movies/viewing-id") {
+				viewings.push({
+					method: response.request().method(),
+					status: response.status(),
+					body: response.request().postDataJSON(),
+				});
+			}
+		});
+		return viewings;
+	}
+
+	test("préchargement et fermeture sans lecture", async ({ page }, testInfo) => {
+		const viewings = observeViewings(page);
+		await page.route("**/api/movies/72566/stream", async route => {
+			await page.locator("video").evaluate(element => { element.autoplay = false; });
+			await route.continue();
+		}, { times: 1 });
+		const { dialog } = await openPlayer(page, testInfo, "Film de test 22", "72566");
+		await expect.poll(() => dialog.locator("video").evaluate(element => ({
+			loaded: element.readyState >= element.HAVE_CURRENT_DATA,
+			paused: element.paused,
+			time: element.currentTime,
+		}))).toEqual({ loaded: true, paused: true, time: 0 });
+		await dialog.locator("video").evaluate(element => new Promise(resolve => {
+			element.addEventListener("seeked", resolve, { once: true });
+			element.currentTime = 8;
+		}));
+		await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
+		await expect(dialog).toBeHidden();
+		expect(viewings).toEqual([]);
+	});
+
 	test("lecture et déplacement dans le WebM", async ({ page }, testInfo) => {
-		const { dialog, activator, downloadRequests, downloads } = await openPlayer(page, testInfo, "Film de test 22", "72566");
+		const viewings = observeViewings(page);
+		const { dialog, activator, downloadRequests, downloads, reopen } =
+			await openPlayer(page, testInfo, "Film de test 22", "72566");
 		const video = dialog.locator("video");
 		await expect(video).toBeVisible();
 		await expect.poll(() => video.evaluate(element => !element.paused && element.currentTime > 0)).toBe(true);
+		const signal = { method: "POST", status: 204, body: {} };
+		await expect.poll(() => viewings).toEqual([ signal ]);
 		const seekTime = await video.evaluate(element => new Promise(resolve => {
 			element.addEventListener("seeked", () => resolve(element.currentTime), { once: true });
 			element.currentTime = 8;
 		}));
 		expect(seekTime).toBeCloseTo(8, 1);
 		await expect.poll(() => video.evaluate(element => !element.paused && element.currentTime > 8)).toBe(true);
+		await video.evaluate(async element => {
+			element.pause();
+			await element.play();
+		});
 		await expect(dialog.getByRole("alert")).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();
@@ -280,6 +331,9 @@ test.describe("films : lecteur vidéo", () => {
 		await expect(activator).toBeFocused();
 		expect(downloadRequests).toEqual([]);
 		expect(downloads).toEqual([]);
+		expect(viewings).toEqual([ signal ]);
+		await reopen();
+		await expect.poll(() => viewings).toEqual([ signal, signal ]);
 	});
 
 	for (const [title, movieId, extension] of [
@@ -287,6 +341,7 @@ test.describe("films : lecteur vidéo", () => {
 		["Film de test 24", "72568", "mkv"],
 	]) {
 		test(`message et téléchargement de secours pour le ${extension.toUpperCase()}`, async ({ page }, testInfo) => {
+			const viewings = observeViewings(page);
 			const { dialog, activator, downloadRequests, downloads } = await openPlayer(page, testInfo, title, movieId);
 			await expect(dialog.getByRole("alert")).toContainText("Impossible de lire ce film");
 			expect(downloadRequests).toEqual([]);
@@ -306,6 +361,8 @@ test.describe("films : lecteur vidéo", () => {
 			await close.click();
 			await expect(dialog).toBeHidden();
 			await expect(activator).toBeFocused();
+			// Chromium peut afficher plusieurs images du MKV avant l’erreur audio.
+			if (extension === "avi") { expect(viewings).toEqual([]); }
 		});
 	}
 });
@@ -319,7 +376,7 @@ test("administration : scripts et styles différés, configuration et historique
 		if (url.pathname === "/api/users") { usersRequests.push(url); }
 	});
 	await page.goto("/#/movies");
-	await expect(page.locator(".movie-list-item")).toHaveCount(3);
+	await expect(page.getByText("Film de test 01", { exact: true })).toBeVisible();
 	await page.waitForLoadState("networkidle");
 	const initialAssets = new Set(assets);
 	const styles = [];
@@ -339,7 +396,7 @@ test("administration : scripts et styles différés, configuration et historique
 	expect([...assets].some(file => file.endsWith(".css") && !initialAssets.has(file))).toBe(true);
 	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toBeFocused();
 	await page.goBack();
-	await expect(page.locator(".movie-list-item")).toHaveCount(3);
+	await expect(page.getByText("Film de test 01", { exact: true })).toBeVisible();
 	const loadedAssets = [...assets].sort();
 	await page.goForward();
 	await expect(page.locator(".user-list [role=listitem]")).toHaveCount(3);
@@ -375,6 +432,7 @@ for (const list of [
 	{ route: "/users/list", api: "users", first: "alice", empty: "Aucun utilisateur", link: "gestion des utilisateurs", otherLink: "liste des films", otherFirst: "Film de test 01" },
 ]) {
 	test(`${list.api} : délai, caractères spéciaux, indicateurs et annulation à la navigation`, async ({ page }) => {
+		await page.setViewportSize({ ...page.viewportSize(), height: 240 });
 		await page.goto(`/#${list.route}`);
 		await expect(page.getByRole("listitem").getByText(list.first, { exact: true })).toBeVisible();
 		await page.clock.install();
@@ -487,6 +545,30 @@ test("utilisateurs : en-têtes alignés avec les données et le défilement", as
 		await expectAlignedColumns();
 		await page.screenshot({ path: testInfo.outputPath("users-tablet-detail.png"), animations: "disabled" });
 	}
+});
+
+test("utilisateurs : remplissage initial et pagination au défilement", async ({ page, request, usersToCleanUp }) => {
+	const names = Array.from({ length: 8 }, (_, index) => `viewport-${index + 1}`);
+	usersToCleanUp.push(...names);
+	for (const name of names) {
+		const response = await request.post("/api/users", { data: {
+			name, active: true, password: "abcd", pseudo: "Pagination", description: "", sexe: "M",
+		} });
+		expect(response.ok()).toBe(true);
+	}
+	await page.setViewportSize({ ...page.viewportSize(), height: 350 });
+	let firstPage;
+	await page.route("**/api/users?*", route => { firstPage = route; }, { times: 1 });
+	await page.goto("/#/users/list");
+	const list = page.locator(".user-list .infinite-list");
+	const rows = list.getByRole("listitem");
+	await expect.poll(() => Boolean(firstPage)).toBe(true);
+	await expect(list.locator(".spinner")).toHaveClass(/animated/);
+	await firstPage.continue();
+	await expect(rows).toHaveCount(6);
+	expect(await list.evaluate(el => el.scrollTop)).toBe(0);
+	await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+	await expect(rows).toHaveCount(9);
 });
 
 test("utilisateurs : validation, création, modification et suppression", async ({ page, request, usersToCleanUp }, testInfo) => {
@@ -980,6 +1062,8 @@ test("utilisateurs : récupération avec filtre et deux pages conservées", asyn
 			name, active: true, password: "abcd", pseudo: "Avant", description: "Pagination COR-04", sexe: "M",
 		} })).ok()).toBe(true);
 	}
+	const viewport = page.viewportSize();
+	await page.setViewportSize({ ...viewport, height: 240 });
 	await page.goto("/#/users/list");
 	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
 	await expect(search).toBeFocused();
@@ -987,8 +1071,6 @@ test("utilisateurs : récupération avec filtre et deux pages conservées", asyn
 	const rows = page.locator(".user-list [role=listitem]");
 	await expect(rows).toHaveCount(3);
 	await expect(rows.first()).toContainText(names[0]);
-	const viewport = page.viewportSize();
-	await page.setViewportSize({ ...viewport, height: 240 });
 	await page.locator(".user-list .infinite-list").evaluate(list => { list.scrollTop = list.scrollHeight; });
 	await expect(rows).toHaveCount(6);
 	// Revenir en haut et garder la liste défilante : revenir à pleine hauteur en bas
@@ -1042,11 +1124,163 @@ test("utilisateurs : récupération avec filtre et deux pages conservées", asyn
 	await page.unroute("**/api/users**");
 });
 
+test("statistiques : menu, chargement progressif et position des deux onglets", async ({ page, request, usersToCleanUp }, testInfo) => {
+	const names = Array.from({ length: 18 }, (_, index) => `stats-${String(index + 1).padStart(2, "0")}`);
+	usersToCleanUp.push(...names);
+	for (const name of names) {
+		const result = await request.post("/api/users", { data: {
+			name, active: true, password: "test-statistiques", pseudo: "Cinéphile", description: "", sexe: "M",
+		} });
+		expect(result.ok()).toBe(true);
+	}
+	const filmId = testInfo.project.name === "mobile" ? "72548" : "72547";
+	const headers = name => ({ Authorization: `Basic ${btoa(name + ":test-statistiques")}` });
+	const download = await request.get(`/api/movies/${filmId}/download`, { headers: headers(names[0]) });
+	expect(await download.text()).toBe("Contenu de test");
+	for (const name of names.slice(0, 2)) {
+		const response = await request.post(`/api/movies/${filmId}/viewing`, { headers: headers(name), data: {} });
+		expect(response.status()).toBe(204);
+	}
+
+	const reads = [];
+	page.on("request", read => {
+		const url = new URL(read.url());
+		if (url.pathname.startsWith("/api/statistics/")) {
+			reads.push({ path: url.pathname, page: url.searchParams.get("page"), size: url.searchParams.get("page_size") });
+		}
+	});
+	await page.goto("/#/movies");
+	await page.getByRole("button", { name: "Menu", exact: true }).click();
+	await page.getByRole("link", { name: "Statistiques", exact: true }).click();
+	await expect(page).toHaveURL(/#\/statistics$/);
+	await expect(page.getByRole("heading", { name: "Statistiques" })).toBeVisible();
+	await expect(page.getByText("Totaux cumulés des téléchargements et des visionnages")).toBeVisible();
+
+	const filmsTab = page.getByRole("tab", { name: "Films", exact: true });
+	const usersTab = page.getByRole("tab", { name: "Utilisateurs", exact: true });
+	const films = page.getByRole("tabpanel", { name: "Films" });
+	const users = page.getByRole("tabpanel", { name: "Utilisateurs" });
+	await expect(filmsTab).toHaveAttribute("aria-selected", "true");
+	const filmTable = films.getByRole("table", { name: "Totaux par film" });
+	await expect(filmTable.getByRole("columnheader", { name: "Total" })).toHaveAttribute("aria-sort", "descending");
+	await expect(filmTable.getByRole("columnheader", { name: "Visionnages" })).toBeVisible();
+	const filmDownloadHeading = filmTable.getByRole("columnheader", { name: "Téléchargements" });
+	const filmDownloadIcon = filmDownloadHeading.getByRole("button", { name: "Téléchargements" });
+	if (testInfo.project.name === "mobile") {
+		await filmDownloadIcon.tap();
+	} else {
+		await films.getByRole("region").focus();
+		await page.keyboard.press("Tab");
+		await expect(filmDownloadIcon).toBeFocused();
+	}
+	await expect(page.getByRole("tooltip").filter({ hasText: "Téléchargements" })).toBeVisible();
+	await filmsTab.focus();
+	const filmTitle = testInfo.project.name === "mobile" ? "Film de test 04" : "Film de test 03";
+	await expect(filmTable.getByRole("row").filter({ hasText: filmTitle }).getByRole("cell")).toHaveText(["1", "2", "3"]);
+	expect(reads.some(read => read.path.endsWith("/users"))).toBe(false);
+
+	const scrollToNextPage = async (panel, collection) => {
+		const list = panel.getByRole("region");
+		const rows = panel.locator("tbody tr");
+		if (testInfo.project.name === "desktop") {
+			const widths = await panel.getByRole("columnheader").evaluateAll(headers =>
+				headers.slice(1).map(header => header.getBoundingClientRect().width));
+			expect(widths).toHaveLength(3);
+			expect(Math.max(...widths)).toBeLessThanOrEqual(96);
+		}
+		await expect.poll(() => rows.count()).toBeGreaterThan(3);
+		await expect.poll(() => list.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+		const path = `/api/statistics/${collection}`;
+		const previousPages = reads.filter(read => read.path === path);
+		const nextPage = String(previousPages.length + 1);
+		const response = page.waitForResponse(item => {
+			const url = new URL(item.url());
+			return url.pathname === path && url.searchParams.get("page") === nextPage;
+		});
+		const previousRows = await rows.count();
+		await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+		expect((await response).ok()).toBe(true);
+		await expect.poll(() => rows.count()).toBeGreaterThan(previousRows);
+		expect(reads.filter(read => read.path === path)).toEqual(
+			Array.from({ length: Number(nextPage) }, (_, index) => ({ path, page: String(index + 1), size: "3" })),
+		);
+		const totals = (await rows.locator("td:last-child").allTextContents()).map(Number);
+		expect(totals).toEqual([...totals].sort((a, b) => b - a));
+		return list.evaluate(el => el.scrollTop);
+	};
+	const filmPosition = await scrollToNextPage(films, "movies");
+	expect(filmPosition).toBeGreaterThan(0);
+
+	await usersTab.click();
+	const accounts = users.getByRole("table", { name: "Totaux par utilisateur" });
+	const accountTotals = new Map([[names[0], ["1", "1", "2"]], [names[1], ["0", "1", "1"]]]);
+	for (const [name, totals] of accountTotals) {
+		const row = accounts.getByRole("row").filter({ hasText: name });
+		await expect(row.getByRole("rowheader")).toHaveText(`Cinéphile${name}`);
+		await expect(row.locator("img")).toHaveAttribute("src", `/api/users/${name}/avatar`);
+		await expect(row.getByRole("cell")).toHaveText(totals);
+	}
+	const userPosition = await scrollToNextPage(users, "users");
+	expect(userPosition).toBeGreaterThan(0);
+
+	await filmsTab.click();
+	await expect.poll(() => films.getByRole("region").evaluate(el => el.scrollTop)).toBe(filmPosition);
+	await usersTab.click();
+	await expect.poll(() => users.getByRole("region").evaluate(el => el.scrollTop)).toBe(userPosition);
+	expect(await accounts.evaluate(table => {
+		const rows = Array.from(table.tBodies[0].rows);
+		return {
+			uniformRowHeight: new Set(rows.map(row => row.getBoundingClientRect().height)).size === 1,
+			fits: table.scrollWidth <= table.parentElement.clientWidth,
+			identityFits: [...rows[0].querySelectorAll(".statistics-name")].every(el => el.clientWidth >= el.scrollWidth),
+		};
+	})).toEqual({ uniformRowHeight: true, fits: true, identityFits: true });
+
+	await page.getByRole("button", { name: "Menu", exact: true }).click();
+	await page.getByRole("link", { name: "gestion des utilisateurs", exact: true }).click();
+	const detail = page.locator(".user-detail");
+	const counters = detail.locator(".user-counters dd");
+	for (const [name, totals] of accountTotals) {
+		if (testInfo.project.name === "mobile" && name !== names[0]) {
+			await detail.getByRole("button", { name: "Fermer", exact: true }).click();
+			await expect(detail).toHaveCount(0);
+		}
+		await page.getByRole("listitem").getByText(name, { exact: true }).click();
+		await expect(detail.locator(".detail-title")).toHaveText(name);
+		await expect(counters).toHaveText(totals.slice(0, 2));
+	}
+	expect(await counters.evaluateAll(values => values[0].getBoundingClientRect().y === values[1].getBoundingClientRect().y)).toBe(true);
+	const detailDownloadIcon = detail.getByRole("button", { name: "Téléchargements", exact: true });
+	if (testInfo.project.name === "mobile") {
+		await detailDownloadIcon.tap();
+	} else {
+		await detail.getByRole("button", { name: "Fermer", exact: true }).focus();
+		await page.keyboard.press("Tab");
+		await expect(detailDownloadIcon).toBeFocused();
+	}
+	await expect(page.getByRole("tooltip").filter({ hasText: "Téléchargements" })).toBeVisible();
+	await page.goto("/#/users/create");
+	await expect(detail.getByRole("textbox", { name: "Nom *", exact: true })).toBeVisible();
+	await expect(counters).toHaveCount(0);
+});
+
 test.describe("lecteur", () => {
 	test.use({ httpCredentials: { username: "alice", password: "test-alice" } });
 	test("films accessibles sans menu administrateur", async ({ page }) => {
 		await page.goto("/#/movies");
 		await expect(page.getByText("Film de test 01", { exact: true })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Menu", exact: true })).toHaveCount(0);
+	});
+
+	test("statistiques : accès direct refusé à un compte ordinaire", async ({ page }) => {
+		const reads = [];
+		page.on("request", read => {
+			if (new URL(read.url()).pathname.startsWith("/api/statistics/")) { reads.push(read.url()); }
+		});
+		await page.goto("/#/statistics");
+		await expect(page).toHaveURL(/#\/movies$/);
+		await expect(page.getByRole("heading", { name: "Statistiques" })).toHaveCount(0);
+		await expect(page.getByRole("button", { name: "Menu", exact: true })).toHaveCount(0);
+		expect(reads).toEqual([]);
 	});
 });

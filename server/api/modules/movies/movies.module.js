@@ -1,13 +1,13 @@
 import express from "express";
 
-import { sendMoviesListWithPagination, sendMovieFile } from "./movies.middleware.js";
+import { recordMovieViewing, sendMoviesListWithPagination, sendMovieFile } from "./movies.middleware.js";
 
 export const authorizedRoutes = {
 	admin: [ "/initialize" ],
-	all: [ "/?", "/[^/]+/(?:download|stream)" ],
+	all: [ "/?", "/[^/]+/(?:download|stream|viewing)" ],
 };
 
-export function routerFactory({ moviesStore, configLoader, logger }) {
+export function routerFactory({ moviesStore, statisticsStore, configLoader, logger }) {
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
 
@@ -19,9 +19,10 @@ export function routerFactory({ moviesStore, configLoader, logger }) {
 
 	router.get("/", sendMoviesListWithPagination({ moviesStore }));
 
-	const movieFiles = { moviesStore, configLoader, logger };
+	const movieFiles = { moviesStore, statisticsStore, configLoader, logger };
 	router.get("/:id/download", sendMovieFile(movieFiles, { download: true }));
 	router.get("/:id/stream", sendMovieFile(movieFiles));
+	router.post("/:id/viewing", recordMovieViewing(movieFiles));
 
 	return router;
 }

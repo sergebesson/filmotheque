@@ -11,6 +11,7 @@ export default { data: () => ({ show: false }) };
 				<v-list-item :to="{ name: 'movies' }" title="liste des films" />
 				<v-list-item :to="{ name: 'users' }" title="gestion des utilisateurs" />
 				<v-list-item :to="{ name: 'users-transfer' }" title="import / export" />
+				<v-list-item :to="{ name: 'statistics' }" title="Statistiques" />
 			</v-list>
 		</v-navigation-drawer>
 	</nav>

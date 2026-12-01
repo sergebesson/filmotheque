@@ -1,0 +1,166 @@
+<section id="filmotheque-stats-maquette" lang="fr" aria-labelledby="filmotheque-stats-title">
+  <header>
+    <span>Filmothèque</span>
+    <h1 id="filmotheque-stats-title">Statistiques</h1>
+    <p>Totaux cumulés des téléchargements et des visionnages</p>
+  </header>
+
+  <fieldset>
+    <legend>Afficher les totaux par</legend>
+    <input type="radio" name="filmotheque-stats-vue" id="filmotheque-stats-films" checked>
+    <label for="filmotheque-stats-films">Films</label>
+    <input type="radio" name="filmotheque-stats-vue" id="filmotheque-stats-utilisateurs">
+    <label for="filmotheque-stats-utilisateurs">Utilisateurs</label>
+
+    <div class="stats-panel films-panel">
+      <table aria-label="Totaux par film">
+        <thead>
+          <tr>
+            <th scope="col">Titre du film</th>
+            <th scope="col" aria-label="Téléchargements" data-tooltip="Téléchargements"><span class="stats-heading"><i data-lucide="download" aria-hidden="true"></i></span></th>
+            <th scope="col" aria-label="Visionnages" data-tooltip="Visionnages"><span class="stats-heading"><i data-lucide="play" aria-hidden="true"></i></span></th>
+            <th scope="col" aria-sort="descending"><span class="stats-heading">Total <span aria-hidden="true">↓</span></span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Dans la brume</th><td>12</td><td>24</td><td>36</td></tr>
+          <tr><th scope="row">La Traversée</th><td>8</td><td>15</td><td>23</td></tr>
+          <tr><th scope="row">Le Phare</th><td>0</td><td>3</td><td>3</td></tr>
+          <tr><th scope="row">Un été au bord du lac</th><td>0</td><td>0</td><td>0</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="stats-panel users-panel">
+      <table aria-label="Totaux par utilisateur">
+        <thead>
+          <tr>
+            <th scope="col">Utilisateur</th>
+            <th scope="col" aria-label="Téléchargements" data-tooltip="Téléchargements"><span class="stats-heading"><i data-lucide="download" aria-hidden="true"></i></span></th>
+            <th scope="col" aria-label="Visionnages" data-tooltip="Visionnages"><span class="stats-heading"><i data-lucide="play" aria-hidden="true"></i></span></th>
+            <th scope="col" aria-sort="descending"><span class="stats-heading">Total <span aria-hidden="true">↓</span></span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><span class="stats-account"><span class="stats-avatar alice" aria-hidden="true"></span><span class="stats-pseudo">Lucioles</span><small>alice</small></span></th><td>9</td><td>18</td><td>27</td></tr>
+          <tr><th scope="row"><span class="stats-account"><span class="stats-avatar bruno" aria-hidden="true"></span><span class="stats-pseudo">Cinéphile</span><small>bruno</small></span></th><td>6</td><td>14</td><td>20</td></tr>
+          <tr><th scope="row"><span class="stats-account"><span class="stats-avatar camille" aria-hidden="true"></span><span class="stats-pseudo">Cinéphile</span><small>camille</small></span></th><td>5</td><td>10</td><td>15</td></tr>
+          <tr><th scope="row"><span class="stats-account"><span class="stats-avatar diane" aria-hidden="true"></span><span class="stats-pseudo">Diane</span><small>diane</small></span></th><td>0</td><td>0</td><td>0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </fieldset>
+</section>
+
+<style>
+  #filmotheque-stats-maquette {
+    color-scheme: light dark;
+    --stats-text: light-dark(#29211c, #f3e8df);
+    --stats-muted: light-dark(#62554d, #c8b7aa);
+    --stats-primary: light-dark(#8b4513, #f1ad77);
+    --stats-divider: light-dark(#e6ddd6, #493b32);
+    --stats-background: light-dark(#fff, #211c19);
+    --stats-subtle: light-dark(#faf6f2, #2d2520);
+    color: var(--stats-text);
+    background: var(--stats-background);
+    border: 1px solid var(--stats-divider);
+    font: 400 14px/1.45 Roboto, system-ui, sans-serif;
+  }
+  #filmotheque-stats-maquette header {
+    padding: 18px clamp(12px, 4vw, 32px);
+    border-bottom: 1px solid var(--stats-divider);
+  }
+  #filmotheque-stats-maquette header span {
+    color: var(--stats-primary);
+    font-weight: 500;
+  }
+  #filmotheque-stats-maquette h1 { margin: 4px 0 2px; font-size: 25px; line-height: 1.2; }
+  #filmotheque-stats-maquette p { margin: 0; color: var(--stats-muted); }
+  #filmotheque-stats-maquette fieldset {
+    margin: 0;
+    padding: 0 clamp(12px, 4vw, 32px) 18px;
+    min-width: 0;
+    border: 0;
+  }
+  #filmotheque-stats-maquette legend,
+  #filmotheque-stats-maquette input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #filmotheque-stats-maquette label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 15px;
+    border-bottom: 2px solid transparent;
+    color: var(--stats-muted);
+    font-weight: 500;
+  }
+  #filmotheque-stats-maquette input:checked + label {
+    border-bottom-color: var(--stats-primary);
+    color: var(--stats-primary);
+  }
+  #filmotheque-stats-maquette input:focus-visible + label {
+    outline: 2px solid var(--stats-primary);
+    outline-offset: -3px;
+  }
+  #filmotheque-stats-maquette .stats-panel { display: none; }
+  #filmotheque-stats-films:checked ~ .films-panel,
+  #filmotheque-stats-utilisateurs:checked ~ .users-panel { display: block; }
+  #filmotheque-stats-maquette table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-variant-numeric: tabular-nums;
+  }
+  #filmotheque-stats-maquette th, #filmotheque-stats-maquette td {
+    padding: 10px clamp(5px, 2vw, 16px);
+    border-bottom: 1px solid var(--stats-divider);
+    text-align: right;
+  }
+  #filmotheque-stats-maquette thead th {
+    box-sizing: border-box;
+    color: var(--stats-muted);
+    background: var(--stats-subtle);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  #filmotheque-stats-maquette thead th:first-child { width: 56%; }
+  #filmotheque-stats-maquette thead th:nth-child(2),
+  #filmotheque-stats-maquette thead th:nth-child(3) { width: 14%; }
+  #filmotheque-stats-maquette .stats-heading {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+  }
+  #filmotheque-stats-maquette .stats-heading svg { display: block; margin: 0; }
+  #filmotheque-stats-maquette th:first-child { text-align: left; }
+  #filmotheque-stats-maquette tbody th { font-weight: 400; }
+  #filmotheque-stats-maquette th:last-child,
+  #filmotheque-stats-maquette td:last-child { color: var(--stats-primary); font-weight: 600; }
+  #filmotheque-stats-maquette .stats-account { display: flex; align-items: center; gap: 7px; }
+  #filmotheque-stats-maquette .stats-avatar {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--stats-subtle) center / cover no-repeat;
+  }
+  #filmotheque-stats-maquette .stats-pseudo,
+  #filmotheque-stats-maquette small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #filmotheque-stats-maquette small { flex: none; max-width: 44%; color: var(--stats-muted); font-size: 12px; }
+  @media (max-width: 420px) {
+    #filmotheque-stats-maquette .stats-account { gap: 4px; }
+    #filmotheque-stats-maquette .stats-avatar { width: 22px; height: 22px; }
+    #filmotheque-stats-maquette thead th { font-size: 12px; }
+  }
+  /* Avatars de Filmothèque intégrés pour l’aperçu. */
+  #filmotheque-stats-maquette .stats-avatar.alice { background-image: url("data:image/png;base64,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"); }
+  #filmotheque-stats-maquette .stats-avatar.bruno { background-image: url("data:image/png;base64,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"); }
+  #filmotheque-stats-maquette .stats-avatar.camille { background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACYAAAAmCAYAAACoPemuAAAABmJLR0QA/wD/AP+gvaeTAAAD50lEQVRYhc2YS2hcZRTHf993751M5k5i04RMrMZgcTZpWmxIpVWQilhMRUU3rZRa3SiCL6RuXMSAGyE+F1KJCG1R7MpNsYs2LUUQGyRp1HahfWiM5DFtnSTTmTYzc7/jIk3IY0LunZmEnN2cOef8f/ee8z1mYI2aKjaxa1fMTdsmrpVYhb43ojw3ry+9e3IsvWpgne21rwNdQHiZ0NtKcfD9Eze+WHGwzt11bYj0AtpnitFaPdTxw/W+IDp+i8+aQp4ImKdFZFdQncBgAtWrkRMYbKHF7t4Iqug1tKQFBtOG77VlZwCiVTUcePUjnnruzbLDFVXt18MfHrSdcFddrJH6ho0ADF79jXQquSj278v9n/f1Hv+640Ty9xUHkwv9e0F95zP6BdXSeiyoRiAwudjfgai3gRDgAoz+M0htrAGnogKA3NQUN8ZGabivaSYtDWRBPlUtrR/41Qo2Y6J3ADUzUAC9p3tITUzMhqQmJug93TM3y53O0Q8HkSp5VTa3bSPiRmc/R9wozW3bSi2LHShayZcIKUQ1omQ7QHzzlnkhYTcy3yfqHEqGUPJtIKlAYDNaqzD8wd5YAZtMJhm6fGmer/GBONU1NSXVLQ5M6T8QMYAOV0b49+oVMqkUAJGqKuJbZltpMPbFoiSKAgPkwvkDQDcQ8jyPm+PjAETXrcOyLIApkJdVS6vPlpcJbBpu4DEx3iml9fzLojEeSrerzVtPFVu7pO3CSyfvMokRS/L5WZ/k83iJEcubTEZKqV3S8FvhaLXJenhjwyjbuQOWQ0dctFsV+KpTNjAse5OuqUVFq5HsFAA6VIFyHEA2lVK66FbKoT0t3E7sB1COg3ajaDd6Bwq4lXhRDu1pKbZ+sEO8E+3ln31ePRr7TG1w71E8zfTRWciSCMcxQ6lr5szwe84vmcPq7Nn8EsHFgWX27bzXUWafKPUaYavJfuvB6Xct96OklcUTkUdUP6i/wAj5TwaQnBlBqaOi9FfhI2euFA0mb7RXZMczzyh4BXh8bqx+sgm9tc7PM2H6EpiTQwvdfUC3U3nzG9Xdl/ENlt2/8yWQj4H1BdVsjd7dhG5ev/SjCZiB65ieIcibpbj/Q8k7oaM/HlkWLL33kQ2OYw/iY8Wq6hDUV6LsBWvIM0jiFjKRXa4EQD6Xyze5x34anutcJB5yQnHB+NpGZDILk1nET/DSZoecUByYB7Z4uxAp/2+x5ayAZsk32JWyNQvma5b0jgb09oayCJpzo5ifR5eN83dWWgrCBf8GC26WvxFes61cs2CLWmmHcn05L9Q212elpN47fy1WDkErJWNG68Q8TSv7Zzlqr4r9D0juRPQCpymAAAAAAElFTkSuQmCC"); }
+  #filmotheque-stats-maquette .stats-avatar.diane { background-image: url("data:image/png;base64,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"); }
+</style>

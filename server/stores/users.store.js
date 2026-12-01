@@ -119,8 +119,12 @@ export class UsersStore {
 	}
 
 	getUserByName({ name }) {
-		const { user } = this.resolve(name);
-		return user ? new User(user) : null;
+		return this.getUserWithUuidByName({ name })?.user ?? null;
+	}
+
+	getUserWithUuidByName({ name }) {
+		const { uuid, user } = this.resolve(name);
+		return user ? { uuid, user: new User(user) } : null;
 	}
 
 	getUserByUuid({ uuid }) {

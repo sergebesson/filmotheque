@@ -5,6 +5,21 @@ user_detail:
       schema:
         $ref: "./schemas.yml#/user_detail"
 
+user_detail_with_statistics:
+  description: Détail de l'utilisateur et totaux cumulés de téléchargement et de visionnage
+  headers:
+    Cache-Control:
+      schema:
+        type: string
+        enum: [ no-store ]
+  content:
+    application/json:
+      schema:
+        allOf:
+          - $ref: "./schemas.yml#/user_detail"
+          - type: object
+            required: [ statistics ]
+
 user_create_bad_request:
   description: Login déjà utilisé, JSON mal formé ou requête de création invalide
   content:

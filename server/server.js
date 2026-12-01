@@ -19,6 +19,8 @@ import { authentificationRouterFactory } from "./authentification/authentificati
 import { staticRouterFactory } from "./static/static.js";
 import { apiRouterFactory } from "./api/api.js";
 
+const storeInstances = Symbol("storeInstances");
+
 export class Server {
 	#logger = null;
 	#configuration = null;
@@ -33,13 +35,12 @@ export class Server {
 
 	static async createServerAndStart(configurationFile) {
 		const server = new Server();
+		await server.initialize(configurationFile);
 		try {
-			await server.initialize(configurationFile);
 			await server.start();
 			return server;
 		} catch (error) {
-			await server.close();
-			throw error;
+			return Server.#closeAfterFailure(error, () => server.close());
 		}
 	}
 
@@ -47,9 +48,9 @@ export class Server {
 		const context = await Server.initializeContext({ configurationFile });
 		this.context = context;
 		this.#logger = context.logger;
-		this.#configuration = context.configLoader.getValue("server");
 
 		try {
+			this.#configuration = context.configLoader.getValue("server");
 			this.#app.use(compression());
 			this.#app.use((request, response, next) =>
 				this.#checkUrlServerMiddleware(request, response, next));
@@ -64,8 +65,7 @@ export class Server {
 			this.#app.use((error, request, response, next) =>
 				this.#errorMiddleware(error, request, response, next));
 		} catch (error) {
-			await this.close();
-			throw error;
+			return Server.#closeAfterFailure(error, () => this.close());
 		}
 	}
 
@@ -80,6 +80,7 @@ export class Server {
 			configLoader,
 			logger,
 			database: await Database.open({ configLoader }),
+			[storeInstances]: [],
 		};
 
 		try {
@@ -90,13 +91,13 @@ export class Server {
 				const storeUrl = pathToFileURL(path.join(import.meta.dirname, file));
 				return [ storeName, await import(storeUrl.href) ];
 			})));
-			const instances = Object.entries(stores).map(([ storeName, store ]) => {
-				context[storeName] = new store[
-					storeName.charAt(0).toUpperCase() + storeName.slice(1)
-				](context);
-				return context[storeName];
-			});
-			const results = await Promise.allSettled(instances
+			for (const [ storeName, store ] of Object.entries(stores)) {
+				const Store = store[storeName.charAt(0).toUpperCase() + storeName.slice(1)];
+				const instance = new Store(context);
+				context[storeName] = instance;
+				context[storeInstances].push(instance);
+			}
+			const results = await Promise.allSettled(context[storeInstances]
 				.map(async(store) => store.initialize()));
 			const failure = results.find((result) => result.status === "rejected");
 			if (failure) {
@@ -104,8 +105,38 @@ export class Server {
 			}
 			return context;
 		} catch (error) {
+			return Server.#closeAfterFailure(error, () => Server.#closeContext(context));
+		}
+	}
+
+	static async #closeAfterFailure(error, close) {
+		try {
+			await close();
+		} catch (cleanupError) {
+			throw new AggregateError([ error, cleanupError ], `${error.message} (échec du nettoyage)`, {
+				cause: error,
+			});
+		}
+		throw error;
+	}
+
+	static async #closeContext(context) {
+		const results = await Promise.allSettled(context[storeInstances].map(async(store) => {
+			if (typeof store.close === "function") {
+				await store.close();
+			}
+		}));
+		const errors = results.filter(result => result.status === "rejected").map(result => result.reason);
+		try {
 			await context.database.close();
-			throw error;
+		} catch (error) {
+			errors.push(error);
+		}
+		if (errors.length === 1) {
+			throw errors[0];
+		}
+		if (errors.length > 1) {
+			throw new AggregateError(errors, "Plusieurs erreurs pendant la fermeture de Filmothèque");
 		}
 	}
 
@@ -246,7 +277,9 @@ export class Server {
 					await this.stop();
 				} finally {
 					try {
-						await this.context?.database.close();
+						if (this.context) {
+							await Server.#closeContext(this.context);
+						}
 					} finally {
 						process.removeListener("SIGINT", this.#handleExitSignalBind);
 						process.removeListener("SIGTERM", this.#handleExitSignalBind);

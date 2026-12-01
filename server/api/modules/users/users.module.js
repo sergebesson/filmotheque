@@ -11,7 +11,7 @@ export const authorizedRoutes = {
 	all: [ "/me", "/[^/]+/avatar" ],
 };
 
-export function routerFactory({ usersStore }) {
+export function routerFactory({ usersStore, statisticsStore }) {
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
 
@@ -69,14 +69,19 @@ export function routerFactory({ usersStore }) {
 	});
 
 	router.get("/:name", (request, response) => {
-		const user = usersStore.getUserByName({ name: request.params.name });
-		if (user === null) {
+		const account = usersStore.getUserWithUuidByName({ name: request.params.name });
+		if (account === null) {
 			return response.status(404).json({
 				status: 404,
 				error_description: "Not Found",
 			});
 		}
-		response.status(200).json(user.json);
+		const { user, uuid } = account;
+		const { downloads, viewings } = statisticsStore.getUserTotals({ uuid });
+		return response.set("Cache-Control", "no-store").json({
+			...user.json,
+			statistics: { downloads, viewings },
+		});
 	});
 
 	router.post("/", (request, response, next) => usersStore.insert({
