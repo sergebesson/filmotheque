@@ -7,6 +7,8 @@ const UserToolsBar = () => import("./modules/users/components/user-tools-bar.vue
 const UserDetail = () => import("./modules/users/components/user-detail.vue");
 const UserTransfer = () => import("./modules/users/user-transfer.vue");
 const UserTransferToolsBar = () => import("./modules/users/components/user-transfer-tools-bar.vue");
+const Statistics = () => import("./modules/statistics/statistics.vue");
+const StatisticsToolsBar = () => import("./modules/statistics/components/statistics-tools-bar.vue");
 
 const router = createRouter({
 	history: createWebHashHistory(),
@@ -28,6 +30,9 @@ const router = createRouter({
 	}, {
 		name: "users-transfer", path: "/users/transfer",
 		components: { "tools-bar": UserTransferToolsBar, main: UserTransfer },
+	}, {
+		name: "statistics", path: "/statistics",
+		components: { "tools-bar": StatisticsToolsBar, main: Statistics },
 	}],
 });
 

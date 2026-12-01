@@ -19,6 +19,8 @@ export class Database {
 				database.users = root.openDB({ name: "users", encoding: "json" });
 				database.usersByLogin = root.openDB({ name: "usersByLogin", encoding: "string" });
 				database.movies = root.openDB({ name: "movies", encoding: "json" });
+				database.movieTotals = root.openDB({ name: "movieTotals", encoding: "json" });
+				database.userTotals = root.openDB({ name: "userTotals", encoding: "json" });
 			});
 			return database;
 		} catch (error) {

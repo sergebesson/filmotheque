@@ -1,0 +1,101 @@
+tags:
+  - name: statistics
+    description: Totaux de téléchargement et de visionnage
+paths:
+  /movies:
+    get:
+      tags: [ statistics, administration ]
+      summary: Totaux par film
+      description: >-
+        Liste paginée des films du catalogue, y compris les compteurs à zéro.
+        Tri par total décroissant, puis par titre et identifiant TMDB croissants.
+        Accès réservé aux administrateurs.
+      parameters: &pagination
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/page_size"
+      responses:
+        200:
+          description: Page des totaux par film
+          headers: &no_store
+            Cache-Control:
+              schema:
+                type: string
+                enum: [ no-store ]
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ page, page_size, total_pages, total_movies, movies ]
+                properties:
+                  page: { $ref: "#/components/schemas/page" }
+                  page_size: { $ref: "#/components/schemas/page_size" }
+                  total_pages: { $ref: "#/components/schemas/total_pages" }
+                  total_movies: { type: integer, minimum: 0 }
+                  movies:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [ themoviedb_id, title, downloads, viewings, total ]
+                      properties:
+                        themoviedb_id: { type: string, pattern: '^[0-9]+$' }
+                        title: { type: string }
+                        downloads: &counter { type: integer, minimum: 0 }
+                        viewings: *counter
+                        total: &total { type: integer, minimum: 0, description: Somme des téléchargements et visionnages }
+        401: &unauthorized
+          description: >-
+            Un compte authentifié sans droits d’administration reçoit une erreur JSON.
+            Sans identifiants valides, le corps est vide et la réponse contient le challenge Basic.
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ status, error_description ]
+                properties:
+                  status: { type: integer, enum: [ 401 ] }
+                  error_description: { type: string, enum: [ Unauthorized ] }
+
+  /users:
+    get:
+      tags: [ statistics, administration ]
+      summary: Totaux par compte
+      description: >-
+        Liste paginée des comptes existants, y compris les compteurs à zéro.
+        Tri par total décroissant, puis par pseudo et login croissants.
+        Accès réservé aux administrateurs.
+      parameters: *pagination
+      responses:
+        200:
+          description: Page des totaux par compte
+          headers: *no_store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ page, page_size, total_pages, total_users, users ]
+                properties:
+                  page: { $ref: "#/components/schemas/page" }
+                  page_size: { $ref: "#/components/schemas/page_size" }
+                  total_pages: { $ref: "#/components/schemas/total_pages" }
+                  total_users: { type: integer, minimum: 0 }
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [ name, pseudo, downloads, viewings, total ]
+                      properties:
+                        name: { type: string, description: Login du compte }
+                        pseudo: { type: string }
+                        downloads: *counter
+                        viewings: *counter
+                        total: *total
+        401: *unauthorized

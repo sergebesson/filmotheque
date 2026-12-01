@@ -4,8 +4,8 @@ const apiUrl = "api/users";
 
 /**
  * Données du détail utilisateur et opérations HTTP, sans dépendance à la validation.
- * GET/POST/PATCH renvoient le schéma user_detail complet ; seuls les payloads
- * explicitement énumérés ci-dessous sont envoyés, jamais l'instance entière.
+ * La lecture ajoute les statistiques au profil. Les mutations n'envoient que
+ * les champs explicitement énumérés ci-dessous.
  * Les opérations HTTP rejettent sans afficher : leur appelant possède l'erreur.
  * load/createUser/saveUser/deleteUser résolvent la même instance (Promise<User>) ;
  * getByName résout une nouvelle instance chargée. Les réponses remplacent les champs,
@@ -35,6 +35,7 @@ class User {
 		this.pseudo = "";
 		this.description = "";
 		this.sexe = "";
+		this.statistics = null;
 		this.isDeleted = false;
 	}
 

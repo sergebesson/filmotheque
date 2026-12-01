@@ -8,7 +8,7 @@ import { UsersStore } from "../../server/stores/users.store.js";
 // Médias synthétiques : WebM/VP8 lisible, AVI/Xvid/MP3 et MKV/HEVC/DTS.
 const movieFixtures = { 22: "seekable.webm", 23: "xvid-mp3.avi", 24: "hevc-dts.mkv" };
 
-export async function startFixture(directory, { selectUsers = users => users, movieCount = 24 } = {}) {
+export async function startFixture(directory, { selectUsers = users => users, movieCount = 24, logLevel = "error" } = {}) {
 	for (const key of ["PORT", "HOST", "URL_SERVER", "SSL_ENABLE", "MOVIES_DIR", "DB_DIR", "LOGS_FILE", "LOGS_LEVEL"]) {
 		delete process.env[key];
 	}
@@ -47,7 +47,7 @@ export async function startFixture(directory, { selectUsers = users => users, mo
 	fs.writeFileSync(configuration, JSON.stringify({
 		storage: { databaseDirectory: directory, moviesDirectory: directory },
 		server: { port: 4173, host: "localhost", url_server: "localhost" },
-		logs: { file: path.join(directory, "server.log"), level: "error" },
+		logs: { file: path.join(directory, "server.log"), level: logLevel },
 		vuejs: { pageSize: 3 },
 	}));
 	return Server.createServerAndStart(configuration);

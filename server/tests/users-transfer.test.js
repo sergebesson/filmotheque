@@ -80,7 +80,9 @@ test("comptes HTTP 4173 : refus métier, droits et succès sans erreur OpenAPI",
 	assert.deepEqual(await created.json(), detail);
 	const fetched = await request(route);
 	assert.equal(fetched.status, 200);
-	assert.deepEqual(await fetched.json(), detail);
+	assert.deepEqual(await fetched.json(), {
+		...detail, statistics: { downloads: 0, viewings: 0 },
+	});
 	const modified = await request(route, json("PATCH", { description: "Profil modifié" }));
 	assert.equal(modified.status, 200);
 	assert.deepEqual(await modified.json(), { ...detail, description: "Profil modifié" });

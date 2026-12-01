@@ -218,10 +218,10 @@ paths:
     get:
       tags: [ users, administration ]
       summary: récupération d'un utilisateur
-      description: récupération d'un utilisateur
+      description: Récupération d'un utilisateur et de ses totaux cumulés de téléchargement et de visionnage
       responses:
         200:
-          $ref: "responses.yml#/user_detail"
+          $ref: "responses.yml#/user_detail_with_statistics"
         401:
           $ref: "responses.yml#/user_admin_unauthorized"
         404:

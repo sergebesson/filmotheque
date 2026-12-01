@@ -88,9 +88,10 @@ Exemple, pour le store `movies` le fichier source est `movies.store.js` et expor
 
 Cette class recevra, lors de son constructeur, le context (avec la configuration et le logger) et devra contenir une méthode `initialize()` permettant d'initialiser le store.
 
-Les stores seront instanciés automatiquement par `server.js` et leur méthode `initialize()` sera exécutée.
-
-L'instance sera ensuite mis dans le context.
+Le serveur instancie les stores, les ajoute au contexte, puis appelle leur méthode `initialize()`.
+Un store peut aussi définir une méthode `close()`, synchrone ou asynchrone.
+À l’arrêt complet, le serveur arrête HTTP, attend les méthodes `close()`, puis ferme LMDB.
+Avec `SIGUSR1`, seul HTTP redémarre.
 
 #### l'API
 

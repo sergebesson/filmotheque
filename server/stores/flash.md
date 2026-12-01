@@ -1,10 +1,10 @@
 # Filmotheque
 
-## Nouvelle version 2.1.0
+## Nouvelle version 2.2.0
 
-Choisissez **Regarder en streaming** dans la liste des films pour ouvrir le lecteur. Sur mobile, ouvrez d’abord le menu **⋯** du film.
+Filmothèque compte les téléchargements terminés et les démarrages de lecture en streaming. Les statistiques enregistrées sont des totaux par film et par compte.
 
-Utilisez **Télécharger** pour enregistrer le fichier. Si le navigateur ne peut pas lire le film, le lecteur propose de télécharger le fichier sous son nom d’origine.
+L’administrateur peut consulter ces totaux dans **Statistiques**, depuis le menu principal, et retrouver les compteurs d’un compte dans sa fiche sous **Gestion des utilisateurs**.
 
 Voir le [Changelog](#Changelog) pour le détail des changements.
 
@@ -50,6 +50,12 @@ Si vous avez d'autres idées d'évolution, n'hésitez pas à m'en faire part.
 Pour ceux que ça intéresse les sources sont sur [github](https://github.com/sergebesson/filmotheque)
 
 ## Changelog <a id="Changelog"></a>
+
+### 2.2.0
+
+* Comptage des téléchargements terminés et des démarrages effectifs en streaming. Pour un même compte et un même film, les visionnages répétés sont dédupliqués pendant 30 jours par défaut. Un redémarrage complet réinitialise cette fenêtre et conserve les compteurs.
+* Page **Statistiques** réservée à l’administrateur, avec les totaux par film et par compte, classés du plus élevé au plus faible.
+* Compteurs de téléchargements et de visionnages dans les fiches de gestion des utilisateurs.
 
 ### 2.1.0
 

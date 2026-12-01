@@ -1,6 +1,6 @@
 {
 	"name": "@sbesson/filmotheque",
-	"version": "2.1.0",
+	"version": "2.2.0",
 	"description": "Présentation de mes films",
 	"type": "module",
 	"main": "index.js",
