@@ -50,11 +50,11 @@ test("fiche film HTTP 4173 : authentification, catalogue et réponses TMDB", { t
 		title: "Les Veilleurs de brume",
 		release_date: "2023-10-12",
 		release_dates: { results: [
-			{ iso_3166_1: "US", release_dates: [ { type: 3, release_date: "2023-09-10T00:00:00.000Z" } ] },
+			{ iso_3166_1: "US", release_dates: [ { type: 3, release_date: "2023-09-10T00:00:00.000Z", certification: "PG-13" } ] },
 			{ iso_3166_1: "FR", release_dates: [
-				{ type: 4, release_date: "2026-11-18T00:00:00.000Z" },
-				{ type: 3, release_date: "2027-01-13T00:00:00.000Z" },
-				{ type: 3, release_date: "2026-12-16T00:00:00.000Z" },
+				{ type: 4, release_date: "2026-11-18T00:00:00.000Z", certification: "U" },
+				{ type: 3, release_date: "2027-01-13T00:00:00.000Z", certification: "16" },
+				{ type: 3, release_date: "2026-12-16T00:00:00.000Z", certification: " 12 " },
 				{ type: 3, release_date: "2026-02-30T00:00:00.000Z" },
 				{ type: 1, release_date: "2026-10-14T00:00:00.000Z" },
 			] },
@@ -81,7 +81,8 @@ test("fiche film HTTP 4173 : authentification, catalogue et réponses TMDB", { t
 	assert.deepEqual(await complete.json(), {
 		title: "Les Veilleurs de brume",
 		year: 2023,
-		french_release: { date: "2026-12-16", mode: "theatrical" },
+		french_release: { date: "2026-12-16", mode: "theatrical", certification: "12" },
+		us_certification: null,
 		runtime_minutes: 102,
 		genres: [ "Aventure", "Mystère" ],
 		poster_url: "https://image.tmdb.org/t/p/w500/affiche-test.jpg",
@@ -101,12 +102,14 @@ test("fiche film HTTP 4173 : authentification, catalogue et réponses TMDB", { t
 		title: null, release_date: "2023-10-12", runtime: 0, overview: "  ",
 		poster_path: "//other.invalid/affiche.jpg",
 		genres: [ null, { name: "" }, { name: 7 }, { name: " Aventure " } ],
-		release_dates: { results: [ { iso_3166_1: "BE", release_dates: [ { type: 3, release_date: "2023-10-12" } ] } ] },
+		release_dates: { results: [
+			{ iso_3166_1: "CA", release_dates: [ { type: 3, release_date: "2023-10-12", certification: "G" } ] },
+		] },
 	});
 	const partial = await getDetails();
 	assert.equal(partial.status, 200);
 	assert.deepEqual(await partial.json(), {
-		title: null, year: 2023, french_release: null,
+		title: null, year: 2023, french_release: null, us_certification: null,
 		runtime_minutes: null, genres: [ "Aventure" ], poster_url: null, synopsis: null,
 	});
 
@@ -114,30 +117,51 @@ test("fiche film HTTP 4173 : authentification, catalogue et réponses TMDB", { t
 	const empty = await getDetails();
 	assert.equal(empty.status, 200);
 	assert.deepEqual(await empty.json(), {
-		title: null, year: null, french_release: null, runtime_minutes: null,
-		genres: [], poster_url: null, synopsis: null,
+		title: null, year: null, french_release: null, us_certification: null,
+		runtime_minutes: null, genres: [], poster_url: null, synopsis: null,
 	});
 
 	for (const [ candidates, expected ] of [
 		[ [ [ 2, "2026-12-16" ], [ 4, "2026-12-09" ], [ 5, "2026-12-30" ], [ 6, "2027-01-06" ],
-			[ 1, "2026-11-18" ], [ 3, null ] ], { date: "2026-12-09", mode: "digital" } ],
-		[ [ [ 2, "2026-12-16" ] ], { date: "2026-12-16", mode: "limited_theatrical" } ],
-		[ [ [ 5, "2026-12-16" ] ], { date: "2026-12-16", mode: "physical" } ],
-		[ [ [ 6, "2026-12-16" ] ], { date: "2026-12-16", mode: "television" } ],
+			[ 1, "2026-11-18", "16" ], [ 3, null ] ], { date: "2026-12-09", mode: "digital", certification: null } ],
+		[ [ [ 2, "2026-12-16", "  " ] ], { date: "2026-12-16", mode: "limited_theatrical", certification: null } ],
+		[ [ [ 3, "2026-12-16", "TP" ] ], { date: "2026-12-16", mode: "theatrical", certification: "TP" } ],
+		[ [ [ 5, "2026-12-16", "NR" ] ], { date: "2026-12-16", mode: "physical", certification: null } ],
+		[ [ [ 6, "2026-12-16", "10" ] ], { date: "2026-12-16", mode: "television", certification: "10" } ],
 		[ [ [ 1, "2026-12-16" ], [ 1, "2026-11-18T00:00:00+01:00" ] ],
-			{ date: "2026-11-18", mode: "premiere" } ],
+			{ date: "2026-11-18", mode: "premiere", certification: null } ],
 		[ [ [ 3, "" ], [ 1, "2026-12-16Tinvalide" ], [ 7, "2026-12-16" ] ], null ],
 	]) {
 		reply = () => Response.json({
 			release_dates: { results: [ {
 				iso_3166_1: "FR",
-				release_dates: candidates.map(([ type, date ]) => ({ type, release_date: date })),
+				release_dates: candidates.map(([ type, date, certification ]) => ({
+					type, release_date: date, certification,
+				})),
 			} ] },
 		});
 		const result = await getDetails();
 		assert.equal(result.status, 200);
 		assert.deepEqual((await result.json()).french_release, expected);
 	}
+
+	reply = () => Response.json({
+		release_dates: { results: [
+			{ iso_3166_1: "FR", release_dates: [ { type: 3, release_date: "2026-12-16" } ] },
+			{ iso_3166_1: "CA", release_dates: [ { type: 3, release_date: "2026-10-12", certification: "PG" } ] },
+			{ iso_3166_1: "US", release_dates: [
+				{ type: 3, release_date: "2026-11-18", certification: "NR" },
+				{ type: 4, release_date: "2026-11-25", certification: "PG" },
+				{ type: 3, release_date: "2027-01-13", certification: " R " },
+				{ type: 3, release_date: "2027-01-20", certification: "NC-17" },
+			] },
+		] },
+	});
+	const fallback = await getDetails();
+	assert.equal(fallback.status, 200);
+	const fallbackDetails = await fallback.json();
+	assert.deepEqual(fallbackDetails.french_release, { date: "2026-12-16", mode: "theatrical", certification: null });
+	assert.equal(fallbackDetails.us_certification, "R");
 
 	for (const status of [ 404, 401, 429, 500 ]) {
 		reply = () => Response.json({ status_message: apiKey }, { status });

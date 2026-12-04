@@ -13,14 +13,35 @@ const releaseLabels = {
 	physical: "DVD / Blu-ray",
 	television: "À la télévision",
 };
+const frenchCertificationLabels = new Map([
+	[ "TP", "Tous publics" ],
+	[ "U", "Tous publics" ],
+	[ "10", "Déconseillé aux moins de 10 ans" ],
+	[ "12", "Interdit aux −12 ans" ],
+	[ "16", "Interdit aux −16 ans" ],
+	[ "18", "Interdit aux −18 ans" ],
+]);
+const usCertificationExplanations = new Map([
+	[ "G", "Tous les âges sont admis." ],
+	[ "PG", "Un avis parental est conseillé. Certains passages peuvent ne pas convenir aux enfants." ],
+	[ "PG-13", "La vigilance des parents est fortement conseillée. Certains passages peuvent ne pas convenir aux moins de 13 ans." ],
+	[ "R", "En salle, les moins de 17 ans doivent être accompagnés d’un parent ou d’un adulte responsable." ],
+	[ "NC-17", "En salle, l’entrée est réservée aux personnes de 18 ans et plus." ],
+]);
 
 export default {
 	components: { MovieListActions },
 	props: { movie: { type: Object, required: true } },
 	emits: ["close", "watch-movie"],
-	data: () => ({ details: null, errorCode: null, posterFailed: false }),
+	data: () => ({ details: null, errorCode: null, posterFailed: false, certificationHelpOpen: false }),
 	computed: {
 		title() { return this.details?.title || this.movie.title; },
+		frenchCertification() {
+			return frenchCertificationLabels.get(this.details?.french_release?.certification);
+		},
+		usCertificationExplanation() {
+			return usCertificationExplanations.get(this.details?.us_certification);
+		},
 		facts() {
 			const release = this.details?.french_release;
 			const releaseInfo = release
@@ -89,6 +110,23 @@ export default {
 						<span v-else>Affiche indisponible</span>
 					</div>
 					<p v-if="facts" class="movie-detail-facts">{{ facts }}</p>
+					<p v-if="frenchCertification" class="movie-detail-certification">{{ frenchCertification }}</p>
+					<p v-else-if="usCertificationExplanation" class="movie-detail-certification">
+						<v-tooltip
+							v-model="certificationHelpOpen" location="bottom start" :max-width="260"
+							:close-delay="150" interactive
+						>
+							<template #activator="{ props: activatorProps }">
+								<button
+									v-bind="activatorProps" class="movie-detail-certification-help" type="button"
+									@click="certificationHelpOpen = true" @keydown.esc.stop="certificationHelpOpen = false"
+								>
+									{{ details.us_certification }} (US)
+								</button>
+							</template>
+							{{ usCertificationExplanation }}
+						</v-tooltip>
+					</p>
 					<ul v-if="details.genres.length" class="movie-detail-genres" aria-label="Genres">
 						<li v-for="genre in details.genres" :key="genre">{{ genre }}</li>
 					</ul>
@@ -130,6 +168,28 @@ export default {
 .movie-detail-controls { display: flex; align-items: center; flex: none; color: var(--filmotheque-primary); }
 .movie-detail-controls .movie-list-actions { gap: 0; }
 .movie-detail-facts { margin: 0; color: #62554d; }
+.movie-detail-certification {
+	margin: 2px 0 7px;
+	color: var(--filmotheque-primary);
+	font-size: .875rem;
+}
+.movie-detail-certification-help {
+	appearance: none;
+	min-height: 24px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	text-decoration: underline dotted;
+	text-underline-offset: .17em;
+	white-space: nowrap;
+}
+.movie-detail-certification-help:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
 .movie-detail-genres { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .movie-detail-genres li { padding: 2px 8px; border-radius: 5px; background: var(--movie-detail-wash); font-size: .875rem; overflow-wrap: anywhere; }
 .movie-detail-content { padding: 0 16px 16px; }

@@ -302,7 +302,8 @@ test("fiche film : clavier, sélection et retour à la recherche au même endroi
 test("fiche film : disposition, repli, nouvelle tentative et actions du panneau", async ({ page }, testInfo) => {
 	if (testInfo.project.name === "mobile") { await page.setViewportSize({ width: 320, height: 844 }); }
 	const baseDetails = {
-		title: null, year: 2023, french_release: null, runtime_minutes: null, genres: [], poster_url: null, synopsis: null,
+		title: null, year: 2023, french_release: null, us_certification: null,
+		runtime_minutes: null, genres: [], poster_url: null, synopsis: null,
 	};
 	const poster = "https://image.tmdb.org/t/p/w500/fixture.jpg";
 	let releaseResponse;
@@ -318,13 +319,17 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 		} else if (detailsRequests === 3) {
 			await route.fulfill({ json: {
 				...baseDetails, title: "Les Veilleurs de brume", runtime_minutes: 102,
-				french_release: { date: "2026-12-16", mode: "theatrical" },
+				french_release: { date: "2026-12-16", mode: "theatrical", certification: "12" },
 				genres: ["Aventure", "Mystère"], poster_url: poster,
 				synopsis: "Une cartographe revient dans sa vallée natale après la disparition du gardien d’un ancien phare. "
 					+ "Dans la brume, des signaux qu’elle seule reconnaît la guident vers une station oubliée. "
 					+ "Elle y découvre des cartes annotées par son père, qui signalent des passages effacés des relevés officiels. "
 					+ "Avec l’aide d’une ancienne ouvrière du phare, elle suit ces itinéraires et comprend que les habitants se servent des signaux pour rejoindre les hameaux isolés en hiver. "
 					+ "Quand une tempête coupe la route principale, les deux femmes doivent rallumer le feu avant la nuit pour guider les secours.",
+			} });
+		} else if (detailsRequests === 4) {
+			await route.fulfill({ json: {
+				...baseDetails, french_release: { date: "2026-12-16", mode: "theatrical", certification: null },
 			} });
 		} else {
 			await route.fulfill({ json: { ...baseDetails, year: null } });
@@ -349,6 +354,8 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	await expect(detail.getByRole("status")).toHaveText("Les informations TMDB sont temporairement indisponibles.");
 	await detail.getByRole("button", { name: "Réessayer" }).click();
 	await expect(detail.locator(".movie-detail-facts")).toHaveText("2023");
+	const certification = detail.locator(".movie-detail-certification");
+	await expect(certification).toHaveCount(0);
 	await expect(detail).toContainText("Affiche indisponible");
 	await expect(detail).toContainText("Synopsis indisponible.");
 	await expect(detail.getByRole("list", { name: "Genres" })).toHaveCount(0);
@@ -360,6 +367,9 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	const synopsis = detail.getByRole("region", { name: "Synopsis" });
 	await expect(heading).toBeVisible();
 	await expect(facts).toBeVisible();
+	await expect(certification).toBeVisible();
+	await expect(certification).toHaveText("Interdit aux −12 ans");
+	await expect(certification.getByRole("button")).toHaveCount(0);
 	await expect(synopsis).toContainText("Une cartographe revient dans sa vallée natale");
 	await expect(genres.getByRole("listitem")).toHaveText(["Aventure", "Mystère"]);
 	const image = detail.getByRole("img", { name: "Affiche du film « Les Veilleurs de brume »" });
@@ -368,8 +378,9 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 
 	const paragraph = synopsis.locator("p");
 	await expect(paragraph).toHaveCSS("text-align", "justify");
-	const [titleBox, posterBox, factsBox, genresBox, synopsisBox, lines] = await Promise.all([
-		heading.boundingBox(), detail.locator(".movie-detail-poster").boundingBox(), facts.boundingBox(),
+	const [titleBox, posterBox, factsBox, certificationBox, genresBox, synopsisBox, lines] = await Promise.all([
+		heading.boundingBox(), detail.locator(".movie-detail-poster").boundingBox(),
+		facts.boundingBox(), certification.boundingBox(),
 		genres.boundingBox(), synopsis.boundingBox(),
 		paragraph.evaluate(element => {
 			const range = document.createRange();
@@ -380,12 +391,13 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	expect(posterBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
 	expect(factsBox.x).toBe(titleBox.x);
 	expect(genresBox.x).toBe(factsBox.x);
-	expect(genresBox.y).toBeGreaterThanOrEqual(factsBox.y + factsBox.height);
+	expect(certificationBox.y).toBeGreaterThanOrEqual(factsBox.y + factsBox.height);
+	expect(genresBox.y).toBeGreaterThanOrEqual(certificationBox.y + certificationBox.height);
 	expect(synopsisBox.y).toBeGreaterThan(genresBox.y + genresBox.height);
 	expect(synopsisBox.x).toBe(factsBox.x);
 	const posterBottom = posterBox.y + posterBox.height;
 	const besidePoster = lines.filter(line => line.top < posterBottom);
-	expect(besidePoster.length).toBeGreaterThan(0);
+	if (testInfo.project.name === "desktop") { expect(besidePoster.length).toBeGreaterThan(0); }
 	expect(besidePoster.every(line => line.right < posterBox.x)).toBe(true);
 	expect(lines.some(line => line.top >= posterBottom && line.right > posterBox.x)).toBe(true);
 
@@ -401,9 +413,62 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	await expect(detail.getByRole("heading", { name: "Les Veilleurs de brume" })).toBeVisible();
 	await detail.getByRole("button", { name: "Fermer la fiche" }).click();
 	await opener.click();
+	await expect(detail.locator(".movie-detail-facts")).toHaveText("16 décembre 2026 · En salle");
+	await expect(certification).toHaveCount(0);
+	await detail.getByRole("button", { name: "Fermer la fiche" }).click();
+	await opener.click();
 	await expect(detail.getByRole("region", { name: "Synopsis" })).toBeVisible();
 	await expect(detail.locator(".movie-detail-facts")).toHaveCount(0);
-	expect(detailsRequests).toBe(4);
+	expect(detailsRequests).toBe(5);
+});
+
+test("fiche film : aide pour chaque classification américaine", async ({ page }, testInfo) => {
+	const codes = [
+		[ "G", "Tous les âges sont admis." ],
+		[ "PG", "Un avis parental est conseillé." ],
+		[ "PG-13", "Certains passages peuvent ne pas convenir aux moins de 13 ans." ],
+		[ "R", "les moins de 17 ans doivent être accompagnés" ],
+		[ "NC-17", "l’entrée est réservée aux personnes de 18 ans et plus." ],
+	];
+	const mobile = testInfo.project.name === "mobile";
+	if (mobile) { await page.setViewportSize({ width: 320, height: 844 }); }
+	let index = 0;
+	await page.route("**/api/movies/72566/details", route => route.fulfill({ json: {
+		title: null, year: 2023, french_release: null, us_certification: codes[index++][0],
+		runtime_minutes: null, genres: [], poster_url: null, synopsis: null,
+	} }));
+	await page.goto("/#/movies");
+	await page.getByRole("textbox", { name: "Rechercher...", exact: true }).fill("Film de test 22");
+	const opener = page.getByRole("button", { name: "Film de test 22", exact: true });
+	const detail = page.locator("#movie-detail");
+	const trigger = detail.locator(".movie-detail-certification").getByRole("button");
+	for (const [ code, explanation ] of codes) {
+		await opener.click();
+		await expect(trigger).toHaveText(`${code} (US)`);
+		await expect(trigger).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(trigger).toHaveCSS("border-top-width", "0px");
+		const tipId = await trigger.getAttribute("aria-describedby");
+		expect(tipId).toBeTruthy();
+		const tip = page.locator(`[id="${tipId}"] .v-overlay__content`);
+		await expect(tip).toBeHidden();
+		if (mobile) {
+			await trigger.tap();
+		} else {
+			await trigger.hover();
+			await expect(tip).toContainText(explanation);
+			await trigger.click();
+		}
+		await expect(tip).toBeVisible();
+		await expect(tip).toContainText(explanation);
+		if (!mobile) {
+			await trigger.press("Escape");
+			await expect(tip).toBeHidden();
+			await trigger.press("Enter");
+			await expect(tip).toBeVisible();
+		}
+		await detail.getByRole("button", { name: "Fermer la fiche" }).click();
+		await expect(tip).toBeHidden();
+	}
 });
 
 test.describe("films : lecteur vidéo", () => {

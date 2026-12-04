@@ -11,9 +11,9 @@
   - Si seules des avant-premières sont renseignées en France, afficher la plus ancienne avec le libellé « Avant-première ».
   - Si TMDB ne fournit aucune date française, afficher l’année déjà utilisée dans la fiche. Si l’année est également indisponible, masquer l’information de sortie.
 
-- [ ] **Afficher la classification par âge.** Afficher la classification française lorsqu’elle est renseignée pour la sortie, par exemple « interdit aux moins de 12 ans ». [Classifications par sortie](https://developer.themoviedb.org/reference/movie-release-dates) · [Référentiel des classifications](https://developer.themoviedb.org/reference/certification-movie-list)
+- [x] **Afficher la classification par âge.** Afficher la classification française sous la date lorsqu’elle est renseignée pour la sortie, par exemple « Interdit aux −12 ans ». [Classifications par sortie](https://developer.themoviedb.org/reference/movie-release-dates) · [Référentiel des classifications](https://developer.themoviedb.org/reference/certification-movie-list)
 
-  À décider en traitant cette tâche. Si la classification française manque, masquer le badge ou afficher une classification étrangère accompagnée de son pays, par exemple « PG‑13 (US) » ?
+  Si la classification française manque, afficher le code américain disponible, par exemple « PG-13 (US) », avec une explication en français au survol, au clic et au toucher. Masquer la classification si les deux pays n’en fournissent aucune. [Guide des classifications de la MPA](https://www.filmratings.com/ratings-guide/)
 
 - [ ] **Afficher les plateformes disponibles en France.** Indiquer les plateformes où le film est disponible au moment de la consultation, par exemple Netflix, et le type d’offre (abonnement, location, achat, gratuit ou avec publicité). Créditer JustWatch pour les données de disponibilité. [Plateformes par pays](https://developer.themoviedb.org/reference/movie-watch-providers)
 

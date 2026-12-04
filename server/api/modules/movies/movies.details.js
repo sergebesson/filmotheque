@@ -9,6 +9,8 @@ const releaseTypes = new Map([
 	[ 5, { mode: "physical", priority: 1 } ],
 	[ 6, { mode: "television", priority: 1 } ],
 ]);
+const frenchCertifications = new Set([ "TP", "U", "10", "12", "16", "18" ]);
+const usCertifications = new Set([ "G", "PG", "PG-13", "R", "NC-17" ]);
 
 export function sendMovieDetails({ moviesStore, configLoader }) {
 	return async(request, response) => {
@@ -79,27 +81,42 @@ function releaseDate(value) {
 	return new Date(date).getUTCDate() === Number(date.slice(-2)) ? date : null;
 }
 
-function selectFrenchRelease(results) {
-	if (!Array.isArray(results)) {
+function releaseCandidate(release, certifications) {
+	const type = releaseTypes.get(release?.type);
+	const date = releaseDate(release?.release_date);
+	if (!type || !date) {
 		return null;
 	}
-	const frenchReleases = results
-		.filter(country => country?.iso_3166_1 === "FR" && Array.isArray(country.release_dates))
-		.flatMap(country => country.release_dates);
+	const code = nonEmptyText(release.certification);
+	return { ...type, date, certification: certifications.has(code) ? code : null };
+}
 
+function countryReleases(results, countryCode, certifications) {
+	const countries = Array.isArray(results) ? results : [];
+	return countries
+		.filter(country => country?.iso_3166_1 === countryCode)
+		.flatMap(country => Array.isArray(country.release_dates) ? country.release_dates : [])
+		.map(release => releaseCandidate(release, certifications))
+		.filter(Boolean);
+}
+
+function selectRelease(releases) {
 	const earliestByPriority = [];
-	for (const release of frenchReleases) {
-		const type = releaseTypes.get(release?.type);
-		const date = releaseDate(release?.release_date);
-		if (type && date) {
-			const { mode, priority } = type;
-			const earliest = earliestByPriority[priority];
-			if (!earliest || date < earliest.date) {
-				earliestByPriority[priority] = { date, mode };
-			}
+	for (const { priority, date, mode, certification } of releases) {
+		const earliest = earliestByPriority[priority];
+		if (!earliest || date < earliest.date) {
+			earliestByPriority[priority] = { date, mode, certification };
 		}
 	}
 	return earliestByPriority.find(Boolean) ?? null;
+}
+
+function releaseDetails(results) {
+	const frenchRelease = selectRelease(countryReleases(results, "FR", frenchCertifications));
+	const usRelease = frenchRelease?.certification ? null : selectRelease(
+		countryReleases(results, "US", usCertifications).filter(release => release.certification),
+	);
+	return { french_release: frenchRelease, us_certification: usRelease?.certification ?? null };
 }
 
 function presentDetails(details) {
@@ -112,7 +129,7 @@ function presentDetails(details) {
 	return {
 		title: nonEmptyText(details.title),
 		year: year > 0 ? year : null,
-		french_release: selectFrenchRelease(details.release_dates?.results),
+		...releaseDetails(details.release_dates?.results),
 		runtime_minutes: Number.isSafeInteger(runtime) && runtime > 0 ? runtime : null,
 		genres: genres.map(genre => nonEmptyText(genre?.name)).filter(Boolean),
 		poster_url: validPoster ? `https://image.tmdb.org/t/p/w500${poster}` : null,

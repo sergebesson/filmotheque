@@ -108,7 +108,7 @@ movie_list:
 movie_details:
   type: object
   additionalProperties: false
-  required: [ title, year, french_release, runtime_minutes, genres, poster_url, synopsis ]
+  required: [ title, year, french_release, us_certification, runtime_minutes, genres, poster_url, synopsis ]
   properties:
     title:
       description: Titre fourni par TMDB
@@ -121,11 +121,11 @@ movie_details:
       maximum: 9999
       nullable: true
     french_release:
-      description: Date et mode de sortie retenus pour la France
+      description: Date, mode et classification de la sortie retenue pour la France
       type: object
       nullable: true
       additionalProperties: false
-      required: [ date, mode ]
+      required: [ date, mode, certification ]
       properties:
         date:
           type: string
@@ -133,6 +133,16 @@ movie_details:
         mode:
           type: string
           enum: [ premiere, limited_theatrical, theatrical, digital, physical, television ]
+        certification:
+          description: Code de classification français fourni par TMDB pour cette sortie
+          type: string
+          nullable: true
+          enum: [ 'TP', 'U', '10', '12', '16', '18', null ]
+    us_certification:
+      description: Code MPA fourni par TMDB pour une sortie américaine, en l’absence de classification française
+      type: string
+      nullable: true
+      enum: [ 'G', 'PG', 'PG-13', 'R', 'NC-17', null ]
     runtime_minutes:
       description: Durée du film en minutes
       type: integer
