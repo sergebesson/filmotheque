@@ -1,6 +1,14 @@
 import { STATUS_CODES } from "node:http";
 
 const timeoutMs = 5000;
+const releaseTypes = new Map([
+	[ 1, { mode: "premiere", priority: 2 } ],
+	[ 2, { mode: "limited_theatrical", priority: 1 } ],
+	[ 3, { mode: "theatrical", priority: 0 } ],
+	[ 4, { mode: "digital", priority: 1 } ],
+	[ 5, { mode: "physical", priority: 1 } ],
+	[ 6, { mode: "television", priority: 1 } ],
+]);
 
 export function sendMovieDetails({ moviesStore, configLoader }) {
 	return async(request, response) => {
@@ -17,6 +25,7 @@ export function sendMovieDetails({ moviesStore, configLoader }) {
 
 		const url = new URL(`https://api.themoviedb.org/3/movie/${encodeURIComponent(movie.themoviedb_id)}`);
 		url.searchParams.set("language", "fr-FR");
+		url.searchParams.set("append_to_response", "release_dates");
 		url.searchParams.set("api_key", apiKey);
 
 		return sendTmdbDetails(url, response);
@@ -60,6 +69,39 @@ function nonEmptyText(value) {
 	return typeof value === "string" ? value.trim() || null : null;
 }
 
+function releaseDate(value) {
+	const text = nonEmptyText(value);
+	const date = /^(\d{4}-\d{2}-\d{2})(?=T|$)/.exec(text)?.[1];
+	if (!date || date.startsWith("0000") || !Number.isFinite(Date.parse(text))) {
+		return null;
+	}
+	// TMDB transmet un horodatage, mais la sortie correspond au jour indiqué.
+	return new Date(date).getUTCDate() === Number(date.slice(-2)) ? date : null;
+}
+
+function selectFrenchRelease(results) {
+	if (!Array.isArray(results)) {
+		return null;
+	}
+	const frenchReleases = results
+		.filter(country => country?.iso_3166_1 === "FR" && Array.isArray(country.release_dates))
+		.flatMap(country => country.release_dates);
+
+	const earliestByPriority = [];
+	for (const release of frenchReleases) {
+		const type = releaseTypes.get(release?.type);
+		const date = releaseDate(release?.release_date);
+		if (type && date) {
+			const { mode, priority } = type;
+			const earliest = earliestByPriority[priority];
+			if (!earliest || date < earliest.date) {
+				earliestByPriority[priority] = { date, mode };
+			}
+		}
+	}
+	return earliestByPriority.find(Boolean) ?? null;
+}
+
 function presentDetails(details) {
 	const year = Number(/^(\d{4})-\d{2}-\d{2}$/.exec(nonEmptyText(details.release_date))?.[1]);
 	const genres = Array.isArray(details.genres) ? details.genres : [];
@@ -70,6 +112,7 @@ function presentDetails(details) {
 	return {
 		title: nonEmptyText(details.title),
 		year: year > 0 ? year : null,
+		french_release: selectFrenchRelease(details.release_dates?.results),
 		runtime_minutes: Number.isSafeInteger(runtime) && runtime > 0 ? runtime : null,
 		genres: genres.map(genre => nonEmptyText(genre?.name)).filter(Boolean),
 		poster_url: validPoster ? `https://image.tmdb.org/t/p/w500${poster}` : null,

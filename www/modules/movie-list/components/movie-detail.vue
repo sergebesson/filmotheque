@@ -2,6 +2,18 @@
 import { callApiBackend } from "../../../common/call-api-backend.js";
 import MovieListActions from "./movie-list-actions.vue";
 
+const releaseDateFormat = new Intl.DateTimeFormat("fr-FR", {
+	day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+});
+const releaseLabels = {
+	premiere: "Avant-première",
+	limited_theatrical: "En salle (sortie limitée)",
+	theatrical: "En salle",
+	digital: "VOD",
+	physical: "DVD / Blu-ray",
+	television: "À la télévision",
+};
+
 export default {
 	components: { MovieListActions },
 	props: { movie: { type: Object, required: true } },
@@ -10,11 +22,15 @@ export default {
 	computed: {
 		title() { return this.details?.title || this.movie.title; },
 		facts() {
+			const release = this.details?.french_release;
+			const releaseInfo = release
+				? `${releaseDateFormat.format(new Date(release.date))} · ${releaseLabels[release.mode]}`
+				: this.details?.year;
 			const minutes = this.details?.runtime_minutes;
 			const duration = minutes >= 60
 				? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`
 				: minutes && `${minutes} min`;
-			return [this.details?.year, duration].filter(Boolean).join(" · ");
+			return [releaseInfo, duration].filter(Boolean).join(" · ");
 		},
 		notice() {
 			switch (this.errorCode) {

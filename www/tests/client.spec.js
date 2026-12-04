@@ -301,7 +301,9 @@ test("fiche film : clavier, sélection et retour à la recherche au même endroi
 
 test("fiche film : disposition, repli, nouvelle tentative et actions du panneau", async ({ page }, testInfo) => {
 	if (testInfo.project.name === "mobile") { await page.setViewportSize({ width: 320, height: 844 }); }
-	const baseDetails = { title: null, year: 2023, runtime_minutes: null, genres: [], poster_url: null, synopsis: null };
+	const baseDetails = {
+		title: null, year: 2023, french_release: null, runtime_minutes: null, genres: [], poster_url: null, synopsis: null,
+	};
 	const poster = "https://image.tmdb.org/t/p/w500/fixture.jpg";
 	let releaseResponse;
 	const pending = new Promise(resolve => { releaseResponse = resolve; });
@@ -313,9 +315,10 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 			await route.fulfill({ status: 504, json: { status: 504, code: "tmdb_timeout", error_description: "Délai dépassé" } });
 		} else if (detailsRequests === 2) {
 			await route.fulfill({ json: baseDetails });
-		} else {
+		} else if (detailsRequests === 3) {
 			await route.fulfill({ json: {
 				...baseDetails, title: "Les Veilleurs de brume", runtime_minutes: 102,
+				french_release: { date: "2026-12-16", mode: "theatrical" },
 				genres: ["Aventure", "Mystère"], poster_url: poster,
 				synopsis: "Une cartographe revient dans sa vallée natale après la disparition du gardien d’un ancien phare. "
 					+ "Dans la brume, des signaux qu’elle seule reconnaît la guident vers une station oubliée. "
@@ -323,6 +326,8 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 					+ "Avec l’aide d’une ancienne ouvrière du phare, elle suit ces itinéraires et comprend que les habitants se servent des signaux pour rejoindre les hameaux isolés en hiver. "
 					+ "Quand une tempête coupe la route principale, les deux femmes doivent rallumer le feu avant la nuit pour guider les secours.",
 			} });
+		} else {
+			await route.fulfill({ json: { ...baseDetails, year: null } });
 		}
 	});
 	await page.route(poster, route => route.fulfill({
@@ -343,14 +348,14 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	}
 	await expect(detail.getByRole("status")).toHaveText("Les informations TMDB sont temporairement indisponibles.");
 	await detail.getByRole("button", { name: "Réessayer" }).click();
-	await expect(detail).toContainText("2023");
+	await expect(detail.locator(".movie-detail-facts")).toHaveText("2023");
 	await expect(detail).toContainText("Affiche indisponible");
 	await expect(detail).toContainText("Synopsis indisponible.");
 	await expect(detail.getByRole("list", { name: "Genres" })).toHaveCount(0);
 	await detail.getByRole("button", { name: "Fermer la fiche" }).click();
 	await opener.click();
 	const heading = detail.getByRole("heading", { name: "Les Veilleurs de brume" });
-	const facts = detail.getByText("2023 · 1 h 42", { exact: true });
+	const facts = detail.getByText("16 décembre 2026 · En salle · 1 h 42", { exact: true });
 	const genres = detail.getByRole("list", { name: "Genres" });
 	const synopsis = detail.getByRole("region", { name: "Synopsis" });
 	await expect(heading).toBeVisible();
@@ -394,7 +399,11 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	await player.getByRole("button", { name: "Fermer", exact: true }).click();
 	await expect(watch).toBeFocused();
 	await expect(detail.getByRole("heading", { name: "Les Veilleurs de brume" })).toBeVisible();
-	expect(detailsRequests).toBe(3);
+	await detail.getByRole("button", { name: "Fermer la fiche" }).click();
+	await opener.click();
+	await expect(detail.getByRole("region", { name: "Synopsis" })).toBeVisible();
+	await expect(detail.locator(".movie-detail-facts")).toHaveCount(0);
+	expect(detailsRequests).toBe(4);
 });
 
 test.describe("films : lecteur vidéo", () => {

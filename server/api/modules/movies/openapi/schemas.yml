@@ -108,7 +108,7 @@ movie_list:
 movie_details:
   type: object
   additionalProperties: false
-  required: [ title, year, runtime_minutes, genres, poster_url, synopsis ]
+  required: [ title, year, french_release, runtime_minutes, genres, poster_url, synopsis ]
   properties:
     title:
       description: Titre fourni par TMDB
@@ -120,6 +120,19 @@ movie_details:
       minimum: 1
       maximum: 9999
       nullable: true
+    french_release:
+      description: Date et mode de sortie retenus pour la France
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [ date, mode ]
+      properties:
+        date:
+          type: string
+          format: date
+        mode:
+          type: string
+          enum: [ premiere, limited_theatrical, theatrical, digital, physical, television ]
     runtime_minutes:
       description: Durée du film en minutes
       type: integer
