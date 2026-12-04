@@ -1,10 +1,11 @@
 import express from "express";
 
+import { sendMovieDetails } from "./movies.details.js";
 import { recordMovieViewing, sendMoviesListWithPagination, sendMovieFile } from "./movies.middleware.js";
 
 export const authorizedRoutes = {
 	admin: [ "/initialize" ],
-	all: [ "/?", "/[^/]+/(?:download|stream|viewing)" ],
+	all: [ "/?", "/[^/]+/(?:details|download|stream|viewing)" ],
 };
 
 export function routerFactory({ moviesStore, statisticsStore, configLoader, logger }) {
@@ -18,6 +19,7 @@ export function routerFactory({ moviesStore, statisticsStore, configLoader, logg
 	);
 
 	router.get("/", sendMoviesListWithPagination({ moviesStore }));
+	router.get("/:id/details", sendMovieDetails({ moviesStore, configLoader }));
 
 	const movieFiles = { moviesStore, statisticsStore, configLoader, logger };
 	router.get("/:id/download", sendMovieFile(movieFiles, { download: true }));

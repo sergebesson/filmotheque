@@ -1,0 +1,146 @@
+<script>
+import { callApiBackend } from "../../../common/call-api-backend.js";
+import MovieListActions from "./movie-list-actions.vue";
+
+export default {
+	components: { MovieListActions },
+	props: { movie: { type: Object, required: true } },
+	emits: ["close", "watch-movie"],
+	data: () => ({ details: null, errorCode: null, posterFailed: false }),
+	computed: {
+		title() { return this.details?.title || this.movie.title; },
+		facts() {
+			const minutes = this.details?.runtime_minutes;
+			const duration = minutes >= 60
+				? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`
+				: minutes && `${minutes} min`;
+			return [this.details?.year, duration].filter(Boolean).join(" · ");
+		},
+		notice() {
+			switch (this.errorCode) {
+				case null: return "Chargement des informations TMDB…";
+				case "tmdb_not_configured": return "L’accès à TMDB n’est pas configuré.";
+				case "tmdb_movie_not_found": return "Ce film est introuvable sur TMDB.";
+				case "movie_not_found": return "Ce film est introuvable dans le catalogue.";
+				default: return "Les informations TMDB sont temporairement indisponibles.";
+			}
+		},
+		canRetry() { return ["tmdb_request_failed", "tmdb_timeout"].includes(this.errorCode); },
+	},
+	created() { void this.loadDetails(); },
+	methods: {
+		focusTitle() { this.$refs.title.focus({ preventScroll: true }); },
+		async loadDetails() {
+			this.errorCode = null;
+			this.posterFailed = false;
+			try {
+				const { data } = await callApiBackend({ url: `/api/movies/${this.movie._id}/details` });
+				this.details = data;
+			} catch (error) {
+				this.errorCode = error.response?.data?.code ?? "tmdb_request_failed";
+			}
+		},
+		retry() {
+			this.focusTitle();
+			void this.loadDetails();
+		},
+	},
+};
+</script>
+
+<template>
+	<section id="movie-detail" class="movie-detail" aria-labelledby="movie-detail-title">
+		<header class="movie-detail-header">
+			<div class="movie-detail-toolbar">
+				<h2 id="movie-detail-title" ref="title" tabindex="-1">{{ title }}</h2>
+				<div class="movie-detail-controls">
+					<movie-list-actions :movie="movie" media-only @watch-movie="$emit('watch-movie', movie, $event)" />
+					<v-btn icon size="44" aria-label="Fermer la fiche" @click="$emit('close')">
+						<v-icon icon="close" />
+						<v-tooltip activator="parent" :open-delay="500">Fermer la fiche</v-tooltip>
+					</v-btn>
+				</div>
+			</div>
+		</header>
+		<div class="movie-detail-content">
+			<template v-if="details">
+				<div class="movie-detail-information">
+					<div class="movie-detail-poster">
+						<img
+							v-if="details.poster_url && !posterFailed" :src="details.poster_url"
+							:alt="`Affiche du film « ${title} »`" @error="posterFailed = true"
+						>
+						<span v-else>Affiche indisponible</span>
+					</div>
+					<p v-if="facts" class="movie-detail-facts">{{ facts }}</p>
+					<ul v-if="details.genres.length" class="movie-detail-genres" aria-label="Genres">
+						<li v-for="genre in details.genres" :key="genre">{{ genre }}</li>
+					</ul>
+					<section class="movie-detail-synopsis" aria-labelledby="movie-detail-synopsis">
+						<h3 id="movie-detail-synopsis">Synopsis</h3>
+						<p>{{ details.synopsis || "Synopsis indisponible." }}</p>
+					</section>
+				</div>
+				<p class="movie-detail-source">Informations cinéma · TMDB</p>
+			</template>
+			<template v-else>
+				<p class="movie-detail-notice" role="status">{{ notice }}</p>
+				<v-btn v-if="canRetry" height="44" @click="retry">Réessayer</v-btn>
+				<p v-if="errorCode" class="movie-detail-file">{{ movie.file_name }}</p>
+			</template>
+		</div>
+	</section>
+</template>
+
+<style>
+.movie-detail {
+	--movie-detail-border: #e6ddd6;
+	--movie-detail-wash: #faf6f2;
+	min-width: 0;
+	min-height: 0;
+	margin: 5px 5px 0;
+	overflow-y: auto;
+	border: 1px solid var(--movie-detail-border);
+	border-radius: 8px 8px 0 0;
+	box-shadow: 0 2px 6px #3e271414;
+	color: #29211c;
+	background: rgb(var(--v-theme-surface));
+	font-size: 15px;
+	line-height: 1.5;
+}
+.movie-detail-header { padding: 8px 8px 6px 16px; }
+.movie-detail-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.movie-detail-toolbar h2 { margin: 0; font-size: 1.55rem; line-height: 1.2; font-weight: 600; color: var(--filmotheque-primary); overflow-wrap: anywhere; }
+.movie-detail-controls { display: flex; align-items: center; flex: none; color: var(--filmotheque-primary); }
+.movie-detail-controls .movie-list-actions { gap: 0; }
+.movie-detail-facts { margin: 0; color: #62554d; }
+.movie-detail-genres { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.movie-detail-genres li { padding: 2px 8px; border-radius: 5px; background: var(--movie-detail-wash); font-size: .875rem; overflow-wrap: anywhere; }
+.movie-detail-content { padding: 0 16px 16px; }
+.movie-detail-information { display: flow-root; }
+.movie-detail-synopsis { margin-top: 12px; }
+.movie-detail-synopsis h3 { margin: 0; font-size: 1rem; }
+.movie-detail-synopsis p { margin: 6px 0 0; overflow-wrap: anywhere; text-align: justify; hyphens: auto; }
+.movie-detail-poster {
+	float: right;
+	width: clamp(88px, 31%, 145px);
+	margin: 0 0 8px 14px;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 2 / 3;
+	overflow: hidden;
+	border: 1px solid var(--movie-detail-border);
+	border-radius: 6px;
+	background: var(--movie-detail-wash);
+	color: #62554d;
+	text-align: center;
+	font-size: .8rem;
+}
+.movie-detail-poster img { width: 100%; height: 100%; object-fit: cover; }
+.movie-detail-notice { padding: 10px 12px; border: 1px solid var(--movie-detail-border); border-radius: 6px; background: var(--movie-detail-wash); }
+.movie-detail-source, .movie-detail-file { margin-top: 14px; color: #62554d; font-size: .8rem; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+	.movie-detail { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+	.movie-detail-header { position: sticky; top: 0; z-index: 1; background: rgb(var(--v-theme-surface)); }
+}
+</style>

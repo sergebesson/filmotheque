@@ -6,7 +6,7 @@ const sites = [
 ];
 
 export default {
-	props: { movie: { type: Object, required: true } },
+	props: { movie: { type: Object, required: true }, mediaOnly: Boolean },
 	emits: ["activate", "watch-movie"],
 	data: () => ({ sites }),
 	methods: {
@@ -35,13 +35,15 @@ export default {
 			<v-icon icon="play_arrow" />
 			<v-tooltip activator="parent" :open-delay="500">Regarder en streaming</v-tooltip>
 		</v-btn>
-		<span class="movie-list-actions-separator" role="separator" aria-orientation="vertical" />
-		<v-btn
-			v-for="site in sites" :key="site.id" icon size="44" :class="site.id" :aria-label="site.label"
-			@click="open(site.id)" @auxclick.prevent="open(site.id, '_blank')"
-		>
-			<v-tooltip activator="parent" :open-delay="500">{{ site.label }}</v-tooltip>
-		</v-btn>
+		<template v-if="!mediaOnly">
+			<span class="movie-list-actions-separator" role="separator" aria-orientation="vertical" />
+			<v-btn
+				v-for="site in sites" :key="site.id" icon size="44" :class="site.id" :aria-label="site.label"
+				@click="open(site.id)" @auxclick.prevent="open(site.id, '_blank')"
+			>
+				<v-tooltip activator="parent" :open-delay="500">{{ site.label }}</v-tooltip>
+			</v-btn>
+		</template>
 	</div>
 </template>
 

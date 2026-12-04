@@ -93,6 +93,10 @@ test.describe("flash : fermeture et consultation ultérieure", () => {
 		await page.getByText("à propos", { exact: true }).click();
 		await expect(flash).toBeVisible();
 		await expect(flash).toContainText("Annonce de test");
+		const credits = flash.getByRole("region", { name: "Crédits" });
+		await expect(credits).toContainText("Filmothèque utilise l’API de TMDB sans être approuvée ni certifiée par TMDB.");
+		await expect.poll(() => credits.getByRole("img", { name: "The Movie Database" }).evaluate(img => img.naturalWidth))
+			.toBeGreaterThan(0);
 	});
 });
 
@@ -146,7 +150,11 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 	const tmdb = actions.getByRole("button", { name: "TMDB", exact: true });
 	const titleElement = row.getByText(title, { exact: true });
 	await expect(titleElement).toBeVisible();
-	await activate(titleElement);
+	let detailRequests = 0;
+	await page.route("**/api/movies/*/details", route => {
+		detailRequests++;
+		return route.fulfill({ json: { title: null, year: null, runtime_minutes: null, genres: [], poster_url: null, synopsis: null } });
+	});
 
 	if (!mobile) {
 		await expect(actions).toBeVisible();
@@ -188,6 +196,8 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 			return boxes.every(box => box.top === boxes[0].top && box.left >= menu.left && box.right <= menu.right);
 		})).toBe(true);
 		await activate(titleElement);
+		await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
+		await activate(page.getByRole("button", { name: "Fermer la fiche" }));
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		await activate(toggle);
 	}
@@ -228,6 +238,163 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 		expect(await popup.evaluate(() => window.name)).toBe("");
 		await popup.close();
 	}
+	expect(detailRequests).toBe(mobile ? 1 : 0);
+	await expect(page.locator("#movie-detail")).toHaveCount(0);
+});
+
+test("fiche film : clavier, sélection et retour à la recherche au même endroit", async ({ page }, testInfo) => {
+	const mobile = testInfo.project.name === "mobile";
+	await page.setViewportSize({ ...page.viewportSize(), height: 420 });
+	await page.route("**/api/movies/*/details", route => route.fulfill({
+		status: 503, json: { status: 503, code: "tmdb_not_configured", error_description: "TMDB non configuré" },
+	}));
+	await page.goto("/#/movies");
+	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
+	const filtered = page.waitForResponse(response => new URL(response.url()).searchParams.get("search") === "Film de test 1");
+	await search.fill("Film de test 1");
+	await filtered;
+	const rows = page.locator(".movie-list-item");
+	const list = page.locator(".movie-list .infinite-list");
+	await expect(rows).toHaveCount(6);
+	await list.evaluate(element => { element.scrollTop = 90; });
+	const scrollTop = await list.evaluate(element => element.scrollTop);
+	expect(scrollTop).toBeGreaterThan(0);
+	const opener = page.getByRole("button", { name: "Film de test 12", exact: true });
+	await expect(opener).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+	await expect(opener).toHaveCSS("border-top-width", "0px");
+	await expect(opener).toHaveCSS("border-right-width", "0px");
+	await expect(opener).toHaveCSS("border-bottom-width", "0px");
+	await opener.evaluate(button => button.focus({ preventScroll: true }));
+	await page.keyboard.press("Enter");
+
+	const detail = page.getByRole("region", { name: "Film de test 12", exact: true });
+	await expect(detail.getByRole("heading", { name: "Film de test 12" })).toBeFocused();
+	await expect(detail.getByRole("status")).toHaveText("L’accès à TMDB n’est pas configuré.");
+	await expect(detail).toContainText("Film de test 12.avi");
+	if (mobile) {
+		await expect(list).toBeHidden();
+		await expect(search).toBeHidden();
+		const listBox = await page.locator(".movie-list").boundingBox();
+		expect((await detail.boundingBox()).width).toBe(listBox.width);
+	} else {
+		await expect(opener).toHaveAttribute("aria-expanded", "true");
+		await expect(opener).toHaveCSS("border-left-color", "rgb(139, 69, 19)");
+		await expect(page.locator(".movie-list-item-selected")).toContainText("Film de test 12");
+		await expect(list).toBeVisible();
+		const listBox = await list.boundingBox();
+		expect((await detail.boundingBox()).x).toBeGreaterThanOrEqual(listBox.x + listBox.width);
+	}
+
+	await page.keyboard.press("Tab");
+	await expect(detail.getByRole("link", { name: "Télécharger" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(detail.getByRole("button", { name: "Regarder en streaming" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(detail.getByRole("button", { name: "Fermer la fiche" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(opener).toBeFocused();
+	await expect(opener).toHaveAttribute("aria-expanded", "false");
+	await expect(detail).toHaveCount(0);
+	await expect(search).toHaveValue("Film de test 1");
+	expect(await list.evaluate(element => element.scrollTop)).toBe(scrollTop);
+});
+
+test("fiche film : disposition, repli, nouvelle tentative et actions du panneau", async ({ page }, testInfo) => {
+	if (testInfo.project.name === "mobile") { await page.setViewportSize({ width: 320, height: 844 }); }
+	const baseDetails = { title: null, year: 2023, runtime_minutes: null, genres: [], poster_url: null, synopsis: null };
+	const poster = "https://image.tmdb.org/t/p/w500/fixture.jpg";
+	let releaseResponse;
+	const pending = new Promise(resolve => { releaseResponse = resolve; });
+	let detailsRequests = 0;
+	await page.route("**/api/movies/72566/details", async route => {
+		detailsRequests++;
+		if (detailsRequests === 1) {
+			await pending;
+			await route.fulfill({ status: 504, json: { status: 504, code: "tmdb_timeout", error_description: "Délai dépassé" } });
+		} else if (detailsRequests === 2) {
+			await route.fulfill({ json: baseDetails });
+		} else {
+			await route.fulfill({ json: {
+				...baseDetails, title: "Les Veilleurs de brume", runtime_minutes: 102,
+				genres: ["Aventure", "Mystère"], poster_url: poster,
+				synopsis: "Une cartographe revient dans sa vallée natale après la disparition du gardien d’un ancien phare. "
+					+ "Dans la brume, des signaux qu’elle seule reconnaît la guident vers une station oubliée. "
+					+ "Elle y découvre des cartes annotées par son père, qui signalent des passages effacés des relevés officiels. "
+					+ "Avec l’aide d’une ancienne ouvrière du phare, elle suit ces itinéraires et comprend que les habitants se servent des signaux pour rejoindre les hameaux isolés en hiver. "
+					+ "Quand une tempête coupe la route principale, les deux femmes doivent rallumer le feu avant la nuit pour guider les secours.",
+			} });
+		}
+	});
+	await page.route(poster, route => route.fulfill({
+		contentType: "image/svg+xml",
+		body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="150"><rect width="100" height="150"/></svg>',
+	}));
+	await page.route("**/api/movies/72566/viewing", route => route.fulfill({ status: 204 }));
+	await page.goto("/#/movies");
+	await page.getByRole("textbox", { name: "Rechercher...", exact: true }).fill("Film de test 22");
+	const opener = page.getByRole("button", { name: "Film de test 22", exact: true });
+	await opener.click();
+	const detail = page.locator("#movie-detail");
+	try {
+		await expect(detail.getByRole("status")).toHaveText("Chargement des informations TMDB…");
+		await expect(detail.getByRole("heading", { name: "Film de test 22" })).toBeVisible();
+	} finally {
+		releaseResponse();
+	}
+	await expect(detail.getByRole("status")).toHaveText("Les informations TMDB sont temporairement indisponibles.");
+	await detail.getByRole("button", { name: "Réessayer" }).click();
+	await expect(detail).toContainText("2023");
+	await expect(detail).toContainText("Affiche indisponible");
+	await expect(detail).toContainText("Synopsis indisponible.");
+	await expect(detail.getByRole("list", { name: "Genres" })).toHaveCount(0);
+	await detail.getByRole("button", { name: "Fermer la fiche" }).click();
+	await opener.click();
+	const heading = detail.getByRole("heading", { name: "Les Veilleurs de brume" });
+	const facts = detail.getByText("2023 · 1 h 42", { exact: true });
+	const genres = detail.getByRole("list", { name: "Genres" });
+	const synopsis = detail.getByRole("region", { name: "Synopsis" });
+	await expect(heading).toBeVisible();
+	await expect(facts).toBeVisible();
+	await expect(synopsis).toContainText("Une cartographe revient dans sa vallée natale");
+	await expect(genres.getByRole("listitem")).toHaveText(["Aventure", "Mystère"]);
+	const image = detail.getByRole("img", { name: "Affiche du film « Les Veilleurs de brume »" });
+	await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBe(100);
+	await expect(detail.getByRole("button", { name: "TMDB", exact: true })).toHaveCount(0);
+
+	const paragraph = synopsis.locator("p");
+	await expect(paragraph).toHaveCSS("text-align", "justify");
+	const [titleBox, posterBox, factsBox, genresBox, synopsisBox, lines] = await Promise.all([
+		heading.boundingBox(), detail.locator(".movie-detail-poster").boundingBox(), facts.boundingBox(),
+		genres.boundingBox(), synopsis.boundingBox(),
+		paragraph.evaluate(element => {
+			const range = document.createRange();
+			range.selectNodeContents(element);
+			return Array.from(range.getClientRects(), line => ({ top: line.top, right: line.right }));
+		}),
+	]);
+	expect(posterBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
+	expect(factsBox.x).toBe(titleBox.x);
+	expect(genresBox.x).toBe(factsBox.x);
+	expect(genresBox.y).toBeGreaterThanOrEqual(factsBox.y + factsBox.height);
+	expect(synopsisBox.y).toBeGreaterThan(genresBox.y + genresBox.height);
+	expect(synopsisBox.x).toBe(factsBox.x);
+	const posterBottom = posterBox.y + posterBox.height;
+	const besidePoster = lines.filter(line => line.top < posterBottom);
+	expect(besidePoster.length).toBeGreaterThan(0);
+	expect(besidePoster.every(line => line.right < posterBox.x)).toBe(true);
+	expect(lines.some(line => line.top >= posterBottom && line.right > posterBox.x)).toBe(true);
+
+	const downloading = page.waitForEvent("download");
+	await detail.getByRole("link", { name: "Télécharger" }).click();
+	expect((await downloading).suggestedFilename()).toBe("Film de test 22.webm");
+	const watch = detail.getByRole("button", { name: "Regarder en streaming" });
+	await watch.click();
+	const player = page.getByRole("dialog", { name: "Film de test 22" });
+	await expect(player.locator("video")).toHaveAttribute("src", "/api/movies/72566/stream");
+	await player.getByRole("button", { name: "Fermer", exact: true }).click();
+	await expect(watch).toBeFocused();
+	await expect(detail.getByRole("heading", { name: "Les Veilleurs de brume" })).toBeVisible();
+	expect(detailsRequests).toBe(3);
 });
 
 test.describe("films : lecteur vidéo", () => {
@@ -489,19 +656,23 @@ test("films : fondu du fond au survol et au retrait", async ({ page }, testInfo)
 	for (const hovered of [true, false]) {
 		if (hovered) { await movie.hover({ position: { x: 30, y: 15 } }); }
 		else { await page.mouse.move(0, 0); }
-		const transition = await movie.evaluate((element) => {
-			const animation = element.getAnimations().find((item) => item.transitionProperty === "background-color");
-			if (!animation) { return null; }
-			animation.pause();
-			animation.currentTime = 250;
-			const result = {
-				duration: animation.effect.getTiming().duration,
-				color: getComputedStyle(element).backgroundColor,
-			};
-			animation.finish();
-			return result;
-		});
-		expect(transition).not.toBeNull();
+		let transition;
+		await expect.poll(async () => {
+			transition = await movie.evaluate((element, expectedHover) => {
+				if (element.matches(":hover") !== expectedHover) { return null; }
+				const animation = element.getAnimations().find((item) => item.transitionProperty === "background-color");
+				if (!animation) { return null; }
+				animation.pause();
+				animation.currentTime = 250;
+				const result = {
+					duration: animation.effect.getTiming().duration,
+					color: getComputedStyle(element).backgroundColor,
+				};
+				animation.finish();
+				return result;
+			}, hovered);
+			return transition;
+		}, { intervals: [16, 32, 64] }).not.toBeNull();
 		expect(transition.duration).toBe(500);
 		const alpha = Number(transition.color.match(/[\d.]+/g).at(-1));
 		expect(alpha).toBeGreaterThan(0);

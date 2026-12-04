@@ -104,3 +104,52 @@ movie_list:
       type: array
       items:
         $ref: "schemas.yml#/movie"
+
+movie_details:
+  type: object
+  additionalProperties: false
+  required: [ title, year, runtime_minutes, genres, poster_url, synopsis ]
+  properties:
+    title:
+      description: Titre fourni par TMDB
+      type: string
+      nullable: true
+    year:
+      description: Année de sortie
+      type: integer
+      minimum: 1
+      maximum: 9999
+      nullable: true
+    runtime_minutes:
+      description: Durée du film en minutes
+      type: integer
+      minimum: 1
+      nullable: true
+    genres:
+      description: Noms des genres fournis par TMDB
+      type: array
+      items:
+        type: string
+    poster_url:
+      description: URL HTTPS de l’affiche publique TMDB
+      type: string
+      format: uri
+      nullable: true
+    synopsis:
+      description: Synopsis fourni par TMDB
+      type: string
+      nullable: true
+
+movie_details_error:
+  type: object
+  additionalProperties: false
+  required: [ status, error_description, code ]
+  properties:
+    status:
+      type: integer
+      enum: [ 404, 502, 503, 504 ]
+    error_description:
+      type: string
+    code:
+      type: string
+      enum: [ movie_not_found, tmdb_movie_not_found, tmdb_request_failed, tmdb_not_configured, tmdb_timeout ]

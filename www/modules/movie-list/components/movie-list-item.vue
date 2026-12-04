@@ -5,8 +5,8 @@ import MovieListActions from "./movie-list-actions.vue";
 
 export default {
 	components: { MovieListActions, VOverlay },
-	props: { movie: { type: Object, required: true }, compact: Boolean },
-	emits: ["watch-movie"],
+	props: { movie: { type: Object, required: true }, compact: Boolean, selected: Boolean },
+	emits: ["open-detail", "watch-movie"],
 	data: () => ({ actionsOpen: false }),
 	watch: {
 		compact() { this.actionsOpen = false; },
@@ -19,6 +19,10 @@ export default {
 		focusActions() {
 			if (this.actionsOpen) { this.$refs.actions.$el.querySelector("a[download]").focus({ preventScroll: true }); }
 		},
+		openDetail(button) {
+			this.actionsOpen = false;
+			this.$emit("open-detail", this.movie, button);
+		},
 		watchMovie(button) {
 			const activator = this.compact ? this.$refs.actionsOverlay.activatorEl : button;
 			this.actionsOpen = false;
@@ -30,11 +34,15 @@ export default {
 
 <template>
 	<div role="listitem">
-		<v-list-item class="movie-list-item">
-			<div class="movie-list-item-text">
-				<span class="titre">{{ movie.title }}</span>
+		<v-list-item class="movie-list-item" :class="{ 'movie-list-item-selected': selected }">
+			<button
+				type="button" class="movie-list-item-text" :aria-expanded="selected"
+				:aria-controls="selected ? 'movie-detail' : undefined" :aria-labelledby="`movie-title-${movie._id}`"
+				@click="openDetail($event.currentTarget)"
+			>
+				<span :id="`movie-title-${movie._id}`" class="titre">{{ movie.title }}</span>
 				<span class="file">{{ movie.file_name }} - {{ byteSize(movie.size) }}</span>
-			</div>
+			</button>
 			<template #append>
 				<v-overlay
 					v-if="compact" ref="actionsOverlay" v-model="actionsOpen"

@@ -34,6 +34,13 @@ movie_list:
       schema:
         $ref: "schemas.yml#/movie_list"
 
+movie_details:
+  description: Informations TMDB disponibles pour le film
+  content:
+    application/json:
+      schema:
+        $ref: "schemas.yml#/movie_details"
+
 movie_download:
   description: téléchargement du film
   content:

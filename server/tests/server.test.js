@@ -1,12 +1,92 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 import { startFixture } from "../../www/tests/server.js";
 import { Server } from "../server.js";
+import { LoadConfiguration } from "../services/load-configuration.js";
 import { StatisticsStore } from "../stores/statistics.store.js";
 import { UsersStore } from "../stores/users.store.js";
+
+test("configuration TMDB : valeur par défaut et priorité de l’environnement", async(testContext) => {
+	const directory = await fs.mkdtemp(path.join(tmpdir(), "filmotheque-config-"));
+	const previousKey = process.env.TMDB_API_KEY;
+	testContext.after(async() => {
+		if (previousKey === undefined) {
+			delete process.env.TMDB_API_KEY;
+		} else {
+			process.env.TMDB_API_KEY = previousKey;
+		}
+		await fs.rm(directory, { recursive: true, force: true });
+	});
+
+	delete process.env.TMDB_API_KEY;
+	const defaultConfig = await new LoadConfiguration().load();
+	assert.equal(defaultConfig.getValue("tmdb.apiKey"), "à définir");
+
+	const filename = path.join(directory, "configuration.json");
+	await fs.writeFile(filename, JSON.stringify({ tmdb: { apiKey: "fixture-cle-fichier" } }));
+	const config = new LoadConfiguration(filename);
+	assert.equal((await config.load()).getValue("tmdb.apiKey"), "fixture-cle-fichier");
+
+	process.env.TMDB_API_KEY = "fixture-cle-environnement";
+	assert.equal((await config.load()).getValue("tmdb.apiKey"), "fixture-cle-environnement");
+	process.env.TMDB_API_KEY = "";
+	assert.equal((await config.load()).getValue("tmdb.apiKey"), "");
+});
+
+test("configuration TMDB : le diagnostic de lecture ne contient pas la clé", async(testContext) => {
+	const directory = await fs.mkdtemp(path.join(tmpdir(), "filmotheque-config-invalid-"));
+	testContext.after(async() => fs.rm(directory, { recursive: true, force: true }));
+	const filename = path.join(directory, "configuration.yml");
+	await fs.writeFile(filename, "tmdb:\n  apiKey: \"fixture-cle-yaml\n");
+
+	await assert.rejects(new LoadConfiguration(filename).load(), error => {
+		assert.ok(error.cause.includes(`Impossible de lire ${filename}`));
+		assert.equal(inspect(error).includes("fixture-cle-yaml"), false);
+		return true;
+	});
+});
+
+test("configuration TMDB : la clé reste côté serveur", { timeout: 10000 }, async(testContext) => {
+	const directory = await fs.mkdtemp(path.join(tmpdir(), "filmotheque-config-private-"));
+	const apiKey = "fixture-cle-serveur";
+	const previousKey = process.env.TMDB_API_KEY;
+	let server;
+	testContext.after(async() => {
+		if (previousKey === undefined) {
+			delete process.env.TMDB_API_KEY;
+		} else {
+			process.env.TMDB_API_KEY = previousKey;
+		}
+		await server?.close();
+		await fs.rm(directory, { recursive: true, force: true });
+	});
+
+	process.env.TMDB_API_KEY = apiKey;
+	server = await startFixture(directory, { movieCount: 1, logLevel: "info" });
+	assert.equal(server.context.configLoader.getValue("tmdb.apiKey"), apiKey);
+
+	const response = await fetch("http://localhost:4173/configuration", {
+		headers: { Authorization: `Basic ${btoa("alice:test-alice")}` },
+	});
+	assert.equal(response.status, 200);
+	const browserConfig = await response.text();
+	assert.equal(browserConfig.includes(apiKey), false);
+	assert.equal(JSON.parse(browserConfig).pageSize, 3);
+
+	await server.close();
+	const logger = server.context.logger;
+	const finished = once(logger, "finish");
+	logger.end();
+	await finished;
+	const log = await fs.readFile(path.join(directory, "server.log"), "utf8");
+	assert.match(log, /\[info\] Configuration /);
+	assert.equal(log.includes(apiKey), false);
+});
 
 test("arrêt 4173 : attend les stores avant LMDB malgré une erreur", { timeout: 10000 }, async(testContext) => {
 	const directory = await fs.mkdtemp(path.join(tmpdir(), "filmotheque-close-"));

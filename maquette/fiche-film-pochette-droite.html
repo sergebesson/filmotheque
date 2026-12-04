@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiche film · Pochette à droite</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #29211c;
+      --muted: #62554d;
+      --primary: #8b4513;
+      --line: #e6ddd6;
+      --surface: #fff;
+      --wash: #faf6f2;
+      --selected: #fceaea;
+      font: 400 15px/1.5 Roboto, system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--wash);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; padding: 16px; }
+    button, input, select { font: inherit; }
+    button, summary { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    h1, h2, h3, p { margin: 0; }
+    .preview, .app { max-width: 1080px; margin-inline: auto; }
+    .preview { margin-bottom: 12px; color: var(--muted); font-size: .875rem; }
+    .preview label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+    select, input {
+      min-width: 0;
+      min-height: 44px;
+      padding: 6px 10px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid #aa9788;
+      border-radius: 6px;
+    }
+    .app {
+      overflow: clip;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 6px 18px #3e271414;
+      background: var(--surface);
+    }
+    .app-header {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1, h2 { color: var(--primary); font-weight: 600; }
+    h1 { font-size: 1.25rem; }
+    h2 { font-size: 1.55rem; line-height: 1.2; overflow-wrap: anywhere; }
+    h3 { font-size: 1rem; }
+    .search { flex: 1 1 210px; }
+    .search input { width: 100%; }
+    .panels { display: grid; padding: 5px; gap: 10px; }
+    .has-detail .panels { grid-template-columns: minmax(0, 1fr) min(55%, 490px); }
+    .list { min-width: 0; min-height: 280px; container-type: inline-size; }
+    .list ul { list-style: none; margin: 0; padding: 0; }
+    .list-date { padding: 8px 12px; color: var(--muted); font-size: .875rem; }
+    .movie-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-inline-end: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .movie-row:has([aria-expanded="true"]) { background: var(--selected); }
+    .movie-open {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      gap: 2px;
+      padding: 9px 12px;
+      border: 0;
+      border-inline-start: 3px solid transparent;
+      color: var(--ink);
+      background: transparent;
+      text-align: start;
+    }
+    .movie-open:hover { background: #8b451310; }
+    .movie-open[aria-expanded="true"] { border-inline-start-color: var(--primary); }
+    .movie-open span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .movie-open .movie-file { font-size: .8rem; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .actions button, .close, .retry, summary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--primary);
+    }
+    .actions button:hover, .close:hover, .retry:hover, summary:hover { background: #8b451310; }
+    .row-actions button, summary { min-width: 44px; padding: 0 4px; }
+    .row-actions button { font-size: .8rem; font-weight: 600; }
+    .row-actions button:nth-child(-n+2), summary { font-size: 1.25rem; }
+    .compact-actions { display: none; position: relative; }
+    .compact-actions .actions {
+      position: absolute;
+      inset: 100% 0 auto auto;
+      z-index: 2;
+      width: max-content;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: 0 4px 14px #0002;
+    }
+    @container (width < 600px) {
+      .movie-row > .row-actions { display: none; }
+      .compact-actions { display: block; }
+    }
+    .detail {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px 8px 0 0;
+      box-shadow: 0 2px 6px #3e271414;
+    }
+    .detail-header { padding: 8px 8px 6px 16px; }
+    .detail-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .detail-toolbar h2 { min-width: 0; }
+    .detail-controls { display: flex; align-items: center; flex: none; }
+    .media-actions { flex-wrap: nowrap; gap: 0; }
+    .media-actions button, .close { width: 44px; padding: 0; font-size: 1.25rem; }
+    .close { font-size: 1.5rem; }
+    .retry { padding: 0 8px; }
+    .facts { color: var(--muted); }
+    .genres { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+    .genres li { padding: 2px 8px; border-radius: 5px; background: var(--wash); font-size: .875rem; }
+    .detail-content { padding: 0 16px 16px; }
+    #movie-details { display: flow-root; }
+    .synopsis { margin-top: 12px; }
+    .poster {
+      float: right;
+      width: clamp(88px, 31%, 145px);
+      margin: 0 0 8px 14px;
+      display: grid;
+      place-items: center;
+      aspect-ratio: 2 / 3;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--wash);
+      color: var(--muted);
+      text-align: center;
+      font-size: .8rem;
+    }
+    .poster.art {
+      align-items: end;
+      padding: 14px 8px;
+      background:
+        radial-gradient(circle at 54% 26%, #ffddb1 0 8%, #ffddb140 9%, transparent 20%),
+        linear-gradient(144deg, transparent 47%, #283842 48%, #12232c 83%),
+        linear-gradient(221deg, transparent 36%, #36515b 37%, #172730 76%),
+        linear-gradient(#1b3847, #8b7474 48%, #152632);
+      color: #fff2dd;
+      font: 600 clamp(.66rem, 1.4vw, 1rem)/1.2 Georgia, serif;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+    .synopsis p { margin-top: 6px; text-align: justify; hyphens: auto; }
+    .notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--wash); }
+    .retry { margin-top: 4px; text-decoration: underline; }
+    .source { margin-top: 14px; color: var(--muted); font-size: .8rem; }
+    .feedback { padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    @media (max-width: 600px) {
+      body { padding: 8px; }
+      .has-detail .panels { grid-template-columns: minmax(0, 1fr); padding: 0; }
+      .has-detail .list, .has-detail .search { display: none; }
+      .detail { border: 0; border-radius: 0; box-shadow: none; }
+      .detail-header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--surface);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview">
+    <label for="scenario">Maquette · État simulé
+      <select id="scenario">
+        <option value="complete">Fiche complète</option>
+        <option value="partial">Données manquantes</option>
+        <option value="loading">Chargement</option>
+        <option value="unavailable">TMDB indisponible</option>
+      </select>
+    </label>
+  </div>
+
+  <main class="app has-detail">
+    <header class="app-header">
+      <h1>Films</h1>
+      <label class="search">
+        <span class="sr-only">Rechercher un film</span>
+        <input type="search" placeholder="Rechercher un film" id="search">
+      </label>
+    </header>
+
+    <div class="panels">
+      <section class="list" aria-label="Liste des films">
+        <div id="results">
+          <p class="list-date"><time datetime="2026-11-28">28 novembre 2026</time></p>
+          <ul>
+            <li class="movie-row">
+              <button class="movie-open" type="button" aria-expanded="true" aria-controls="movie-detail" aria-labelledby="row-title">
+                <span id="row-title"><strong>Les Veilleurs de brume</strong></span>
+                <span class="movie-file">Les Veilleurs de brume.mkv · 1,4 Gio</span>
+              </button>
+              <div class="actions row-actions" role="group" aria-label="Actions du film"></div>
+              <details class="compact-actions">
+                <summary aria-label="Actions pour Les Veilleurs de brume">⋯</summary>
+                <div class="actions row-actions" role="group" aria-label="Actions du film"></div>
+              </details>
+            </li>
+          </ul>
+        </div>
+        <p class="list-date" id="empty" hidden>Aucun film</p>
+      </section>
+
+      <section class="detail" id="movie-detail" aria-labelledby="movie-title">
+        <header class="detail-header">
+          <div class="detail-toolbar">
+            <h2 id="movie-title" tabindex="-1">Les Veilleurs de brume</h2>
+            <div class="detail-controls">
+              <div class="actions media-actions" role="group" aria-label="Actions du film"></div>
+              <button type="button" class="close" aria-label="Fermer la fiche" title="Fermer la fiche">
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="detail-content">
+          <p class="notice" id="state-message" role="status" hidden></p>
+          <button type="button" class="retry" hidden>Réessayer</button>
+          <div id="movie-details">
+            <div class="poster art" id="poster" role="img" aria-label="Affiche fictive du film, la lune au-dessus d’une vallée">
+              <span aria-hidden="true">Les Veilleurs<br>de brume</span>
+            </div>
+            <p class="facts" id="facts"></p>
+            <ul class="genres" aria-label="Genres" id="genres">
+              <li>Aventure</li><li>Mystère</li>
+            </ul>
+            <section class="synopsis" aria-labelledby="synopsis-title">
+              <h3 id="synopsis-title">Synopsis</h3>
+              <p id="synopsis"></p>
+            </section>
+          </div>
+          <p class="source" id="source">Informations cinéma · TMDB</p>
+        </div>
+      </section>
+    </div>
+    <p class="feedback" role="status" hidden></p>
+  </main>
+
+  <script>
+    const app = document.querySelector(".app");
+    const detail = document.querySelector("#movie-detail");
+    const title = document.querySelector("#movie-title");
+    const open = document.querySelector(".movie-open");
+    const close = document.querySelector(".close");
+    const search = document.querySelector("#search");
+    const results = document.querySelector("#results");
+    const empty = document.querySelector("#empty");
+    const menu = document.querySelector(".compact-actions");
+    const scenario = document.querySelector("#scenario");
+    const facts = document.querySelector("#facts");
+    const genres = document.querySelector("#genres");
+    const movieDetails = document.querySelector("#movie-details");
+    const poster = document.querySelector("#poster");
+    const posterTitle = poster.firstElementChild.cloneNode(true);
+    const synopsis = document.querySelector("#synopsis");
+    const source = document.querySelector("#source");
+    const message = document.querySelector("#state-message");
+    const retry = document.querySelector(".retry");
+    const feedback = document.querySelector(".feedback");
+
+    const actions = [
+      { label: "Télécharger", icon: "↓" },
+      { label: "Regarder", icon: "▶", accessibleLabel: "Regarder en streaming" },
+      { label: "TMDB" },
+      { label: "AlloCiné" },
+      { label: "IMDb" },
+    ];
+
+    function addActions(group, items) {
+      for (const action of items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-label", action.accessibleLabel || action.label);
+        if (action.icon) {
+          const symbol = document.createElement("span");
+          symbol.setAttribute("aria-hidden", "true");
+          symbol.textContent = action.icon;
+          button.append(symbol);
+        } else {
+          button.textContent = action.label;
+        }
+        button.title = action.accessibleLabel || action.label;
+        button.addEventListener("click", () => {
+          if (menu.open && menu.contains(button)) {
+            menu.open = false;
+            menu.querySelector("summary").focus();
+          }
+          feedback.hidden = false;
+          feedback.textContent = `Action simulée · ${action.accessibleLabel || action.label}`;
+        });
+        group.append(button);
+      }
+    }
+
+    for (const group of document.querySelectorAll(".row-actions")) addActions(group, actions);
+    addActions(document.querySelector(".media-actions"), actions.filter(action => action.icon));
+
+    function setDetail(isOpen, updateFocus = true) {
+      app.classList.toggle("has-detail", isOpen);
+      detail.hidden = !isOpen;
+      open.setAttribute("aria-expanded", String(isOpen));
+      menu.open = false;
+      feedback.hidden = true;
+      if (updateFocus) {
+        const target = isOpen ? title : results.hidden ? search : open;
+        target.focus({ preventScroll: true });
+      }
+    }
+
+    function showScenario() {
+      const state = scenario.value;
+      const complete = state === "complete";
+      const partial = state === "partial";
+      const hasData = complete || partial;
+      const loading = state === "loading";
+
+      facts.textContent = complete ? "2023 · 1 h 42" : partial ? "2023" : "";
+      facts.hidden = !hasData;
+      genres.hidden = !complete;
+      movieDetails.hidden = !hasData;
+      source.hidden = !hasData;
+      poster.classList.toggle("art", complete);
+      if (complete) {
+        poster.setAttribute("role", "img");
+        poster.setAttribute("aria-label", "Affiche fictive du film, la lune au-dessus d’une vallée");
+        poster.replaceChildren(posterTitle);
+        synopsis.textContent = "Une cartographe revient dans sa vallée natale après la disparition du gardien d’un ancien phare. Dans la brume, des signaux qu’elle seule reconnaît la guident vers une station oubliée. Elle y découvre des cartes annotées par son père, qui signalent des passages effacés des relevés officiels. Avec l’aide d’une ancienne ouvrière du phare, elle suit ces itinéraires et comprend que les habitants se servent des signaux pour rejoindre les hameaux isolés en hiver. Quand une tempête coupe la route principale, les deux femmes doivent rallumer le feu avant la nuit pour guider les secours.";
+      } else {
+        poster.removeAttribute("role");
+        poster.removeAttribute("aria-label");
+        poster.textContent = "Affiche indisponible";
+        synopsis.textContent = "Synopsis indisponible.";
+      }
+
+      message.hidden = hasData;
+      message.textContent = hasData ? "" : loading
+        ? "Chargement des informations TMDB…"
+        : "Les informations TMDB sont temporairement indisponibles.";
+      retry.hidden = state !== "unavailable";
+    }
+
+    let retryTimer;
+    open.addEventListener("click", () => setDetail(true));
+    close.addEventListener("click", () => setDetail(false));
+    search.addEventListener("input", () => {
+      const matches = title.textContent.toLocaleLowerCase("fr").includes(search.value.trim().toLocaleLowerCase("fr"));
+      results.hidden = !matches;
+      empty.hidden = matches;
+      if (!matches && !detail.hidden) setDetail(false, false);
+    });
+    scenario.addEventListener("change", () => {
+      clearTimeout(retryTimer);
+      showScenario();
+      if (results.hidden) {
+        search.value = "";
+        results.hidden = false;
+        empty.hidden = true;
+      }
+      setDetail(true, false);
+    });
+    retry.addEventListener("click", () => {
+      scenario.value = "loading";
+      title.focus({ preventScroll: true });
+      showScenario();
+      retryTimer = setTimeout(() => {
+        scenario.value = "complete";
+        showScenario();
+      }, 700);
+    });
+    showScenario();
+  </script>
+</body>
+</html>

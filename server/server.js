@@ -74,7 +74,9 @@ export class Server {
 		const configLoader = await loadConfiguration.load();
 
 		const logger = new Logger(configLoader.getValue("logs")).getLogger();
-		logger.log("info", "Configuration", configLoader.config);
+		const loggedConfiguration = configLoader.config;
+		delete loggedConfiguration.tmdb;
+		logger.log("info", "Configuration", loggedConfiguration);
 
 		const context = {
 			configLoader,

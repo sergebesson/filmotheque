@@ -7,6 +7,9 @@
 	"statistics": {
 		"viewingWindowDays": 30
 	},
+	"tmdb": {
+		"apiKey": "à définir"
+	},
 	"server": {
 		"port": 8080,
 		"host": "localhost",

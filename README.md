@@ -26,6 +26,7 @@ la protection des données, la restauration et le retour au stockage JSON.
     - [Structure de la page](#structure-de-la-page)
     - [Les stores](#les-stores-1)
     - [Installation et démarrage](#installation-et-démarrage)
+    - [Clé API TMDB](#clé-api-tmdb)
     - [Déploiement d’une révision](#déploiement-dune-révision)
     - [Vérifications](#vérifications)
 
@@ -243,6 +244,22 @@ Les redémarrages conservent le catalogue LMDB existant.
 Dans un deuxième terminal, `npm run build:watch` reconstruit le client à chaque
 modification. Recharger le navigateur pour voir le résultat ; aucun autre serveur
 web n'est nécessaire. Les URL avec hash (`#/movies`, `#/users/list`, etc.) sont conservées.
+
+#### Clé API TMDB
+
+Pour les informations TMDB de la fiche film, renseigner la clé API v3 dans
+`tmdb.apiKey` dans le fichier JSON ou YAML de l’instance, conservé hors du dépôt.
+La valeur « à définir » dans la configuration par défaut sert de repère.
+La variable d’environnement `TMDB_API_KEY` du processus serveur est prioritaire
+sur le fichier. Redémarrer le processus après une modification.
+
+Ce réglage est facultatif. Pour un film du catalogue, la route authentifiée
+`GET /api/movies/{movie_id}/details` répond 503 si la clé est absente, vide
+ou vaut « à définir ». Le serveur démarre et la liste Films, le téléchargement et le
+streaming restent accessibles. Le réglage est réservé au serveur, à l’écart
+de la configuration envoyée au navigateur et des journaux.
+
+[Authentification de l’API TMDB](https://developer.themoviedb.org/docs/authentication-application)
 
 #### Déploiement d’une révision
 
