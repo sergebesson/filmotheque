@@ -2,7 +2,6 @@
 import { VAlert, VTab, VTabs, VTabsWindow, VTabsWindowItem } from "vuetify/components";
 import { callApiBackend } from "../../common/call-api-backend.js";
 import { eventBus, eventName } from "../../eventBus.js";
-import { meStore } from "../../stores/me.store.js";
 import { userListStore } from "../../stores/user-list.store.js";
 
 const maxFileSize = 100 * 1024;
@@ -48,21 +47,11 @@ export default {
 	components: { VAlert, VTab, VTabs, VTabsWindow, VTabsWindowItem },
 	beforeRouteLeave() { return !this.busy; },
 	data: () => ({
-		meStore, tab: "export", file: null, accountCount: 0, fileError: "", confirm: false, replace: false, busy: "", result: null,
+		tab: "export", file: null, accountCount: 0, fileError: "", confirm: false, replace: false, busy: "", result: null,
 	}),
 	computed: {
-		accessState() {
-			if (!this.meStore.name) { return "unknown"; }
-			return this.meStore.isAdmin === true ? "allowed" : "denied";
-		},
 		confirmationTitle() {
 			return this.replace ? "Confirmer le remplacement" : "Confirmer l’import";
-		},
-	},
-	watch: {
-		accessState: {
-			immediate: true,
-			handler(state) { if (state === "denied") { this.$router.replace({ name: "movies" }); } },
 		},
 	},
 	methods: {
@@ -148,7 +137,7 @@ export default {
 </script>
 
 <template>
-	<section v-if="accessState === 'allowed'" class="user-transfer" aria-label="Import / export des utilisateurs">
+	<section class="user-transfer" aria-label="Import / export des utilisateurs">
 		<v-tabs v-model="tab" color="primary" aria-label="Transfert des utilisateurs">
 			<v-tab value="export" :disabled="!!busy" prepend-icon="download">Exporter</v-tab>
 			<v-tab value="import" :disabled="!!busy" prepend-icon="upload">Importer</v-tab>

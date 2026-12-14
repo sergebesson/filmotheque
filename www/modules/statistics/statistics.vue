@@ -1,6 +1,5 @@
 <script>
 import { VTab, VTabs } from "vuetify/components";
-import { meStore } from "../../stores/me.store.js";
 import { createStatisticsList } from "../../stores/statistics-list.js";
 import { counters, formatCount } from "./counters.js";
 
@@ -12,27 +11,19 @@ const tabs = [
 export default {
 	components: { VTab, VTabs },
 	data: () => ({
-		meStore, tabs, counters, tab: "movies",
+		tabs, counters, tab: "movies",
 		lists: {
 			movies: createStatisticsList("movies", "themoviedb_id"),
 			users: createStatisticsList("users", "name"),
 		},
 	}),
 	computed: {
-		accessState() {
-			if (!this.meStore.name) { return "unknown"; }
-			return this.meStore.isAdmin === true ? "allowed" : "denied";
-		},
-		activeList() { return this.accessState === "allowed" ? this.lists[this.tab] : null; },
+		activeList() { return this.lists[this.tab]; },
 	},
 	watch: {
-		accessState: {
-			immediate: true,
-			handler(state) { if (state === "denied") { this.$router.replace({ name: "movies" }); } },
-		},
 		activeList: {
 			immediate: true,
-			handler(list) { if (list && !list.state.started) { void list.nextPage(); } },
+			handler(list) { if (!list.state.started) { void list.nextPage(); } },
 		},
 	},
 	methods: { formatCount },
@@ -40,7 +31,7 @@ export default {
 </script>
 
 <template>
-	<section v-if="accessState === 'allowed'" class="statistics-page" aria-labelledby="statistics-title">
+	<section class="statistics-page" aria-labelledby="statistics-title">
 		<header class="statistics-heading">
 			<h1 id="statistics-title">Statistiques</h1>
 			<p>Totaux cumulés des téléchargements et des visionnages</p>

@@ -38,7 +38,11 @@ export default {
 </script>
 
 <template>
-	<v-dialog v-model="infosStore.show" scrollable max-width="650" :aria-label="title">
+	<v-dialog
+		:model-value="infosStore.show"
+		scrollable max-width="650" :aria-label="title"
+		@update:model-value="!$event && infosStore.hideFlash()"
+	>
 		<v-card class="flash" :title="title">
 			<v-card-text>
 				<!-- Le contenu HTML provient du fichier Markdown administré sur le serveur. -->
@@ -51,7 +55,7 @@ export default {
 					<p>Filmothèque utilise l’API de TMDB sans être approuvée ni certifiée par TMDB.</p>
 				</section>
 			</v-card-text>
-			<v-card-actions><v-spacer /><v-btn @click="infosStore.show = false">OK</v-btn></v-card-actions>
+			<v-card-actions><v-spacer /><v-btn @click="infosStore.hideFlash()">OK</v-btn></v-card-actions>
 		</v-card>
 	</v-dialog>
 </template>

@@ -1462,10 +1462,15 @@ for (const name of ["cor02-nom", "cor02-Élodie Dupont", "cor02-nom#suffixe", "c
 		await expect(page).toHaveURL(detailUrl);
 		await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toBeFocused();
 		await expect(page.locator(".user-detail .detail-title")).toHaveText(name);
-		await expect(page.getByLabel("Description *", { exact: true })).toHaveValue(`Création ${name}`);
+		const description = page.getByLabel("Description *", { exact: true });
+		await expect(description).toHaveValue(`Création ${name}`);
 		if (!fullCrud) { return; }
-		await page.getByLabel("Description *", { exact: true }).fill(`Modification ${name}`);
-		await expect(page.getByLabel("Description *", { exact: true })).toHaveValue(`Modification ${name}`);
+		// Laisser Vuetify terminer l’autofocus différé de la recherche avant la saisie.
+		await page.clock.fastForward(100);
+		await description.fill(`Modification ${name}`);
+		await expect(description).toBeFocused();
+		await expect(description).toHaveValue(`Modification ${name}`);
+		await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toHaveValue("");
 		await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
 		await expect(page.locator(".v-snackbar")).toContainText(`L'utilisateur '${name}' a été mis à jour`);
 		expect(await (await request.get(url)).json()).toMatchObject({ name, description: `Modification ${name}` });
@@ -1528,14 +1533,20 @@ test("formulaire : abandon refusé puis accepté, état réinitialisé entre uti
 	await expect(page.getByLabel("Pseudo", { exact: true })).toHaveCSS("font-weight", "400");
 	await page.getByLabel("Pseudo", { exact: true }).fill("Modification à abandonner");
 	await expect(page.getByLabel("Pseudo", { exact: true })).toHaveCSS("font-weight", "700");
-	page.once("dialog", (dialog) => dialog.dismiss());
-	await page.getByRole("button", { name: "Fermer", exact: true }).click();
+	const close = page.getByRole("button", { name: "Fermer", exact: true });
+	// L’URL et le pseudo restent identiques tant que la première confirmation n’a pas été traitée.
+	await Promise.all([
+		page.waitForEvent("dialog").then(dialog => dialog.dismiss()),
+		close.click(),
+	]);
 	await expect(page).toHaveURL(/\/users\/edit\/alice$/);
 	await expect(page.getByLabel("Pseudo", { exact: true })).toHaveValue("Modification à abandonner");
-	page.once("dialog", (dialog) => dialog.accept());
-	await page.getByRole("button", { name: "Fermer", exact: true }).click();
+	await Promise.all([
+		page.waitForEvent("dialog").then(dialog => dialog.accept()),
+		close.click(),
+	]);
 	await expect(page).toHaveURL(/\/users\/list$/);
-	await expect(page.getByRole("button", { name: "Fermer", exact: true })).toHaveCount(0);
+	await expect(close).toHaveCount(0);
 	await page.getByRole("listitem").getByText("bruno", { exact: true }).click();
 	await expect(page.getByLabel("Pseudo", { exact: true })).toHaveValue("Bruno");
 	await expect(page.getByLabel("Pseudo", { exact: true })).toHaveCSS("font-weight", "400");
@@ -2038,6 +2049,20 @@ test("statistiques : menu, chargement progressif et position des deux onglets", 
 	await expect(counters).toHaveCount(0);
 });
 
+test("administration : erreur de profil avant le montage", coverage(false), async ({ page }) => {
+	let requests = 0;
+	await page.route("**/api/users/me", route => {
+		requests++;
+		return route.fulfill({ status: 503 });
+	});
+	await page.goto("/#/statistics");
+	await expect(page).toHaveURL(/#\/movies$/);
+	const dialog = page.getByRole("dialog", { name: "ERREUR", exact: true });
+	await expect(dialog).toContainText("/api/users/me");
+	await dialog.getByRole("button", { name: "OK", exact: true }).click();
+	expect(requests).toBe(1);
+});
+
 test.describe("lecteur", () => {
 	test.use({ httpCredentials: { username: "alice", password: "test-alice" } });
 	test("films et compteurs accessibles sans menu administrateur", async ({ page }) => {
@@ -2057,15 +2082,20 @@ test.describe("lecteur", () => {
 		await expect(statistics.getByRole("button", { name: `Visionnages · ${numberFormat.format(viewings)}` })).toBeVisible();
 	});
 
-	test("statistiques : accès direct refusé à un compte ordinaire", async ({ page }) => {
-		const reads = [];
-		page.on("request", read => {
-			if (new URL(read.url()).pathname.startsWith("/api/statistics/")) { reads.push(read.url()); }
+	for (const path of ["statistics", "users/list", "users/create", "users/edit/alice", "users/transfer"]) {
+		test(`${path} : accès direct refusé à un compte ordinaire`, coverage(path === "statistics"), async ({ page }) => {
+			const reads = [];
+			page.on("request", request => {
+				const { pathname } = new URL(request.url());
+				if (request.resourceType() === "fetch" && (pathname.startsWith("/api/statistics/") || pathname.startsWith("/api/users"))) {
+					reads.push(pathname);
+				}
+			});
+			await page.goto(`/#/${path}`);
+			await expect(page).toHaveURL(/#\/movies$/);
+			await expect(page.getByRole("button", { name: "Film de test 01", exact: true })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Menu", exact: true })).toHaveCount(0);
+			expect(reads).toEqual(["/api/users/me"]);
 		});
-		await page.goto("/#/statistics");
-		await expect(page).toHaveURL(/#\/movies$/);
-		await expect(page.getByRole("heading", { name: "Statistiques" })).toHaveCount(0);
-		await expect(page.getByRole("button", { name: "Menu", exact: true })).toHaveCount(0);
-		expect(reads).toEqual([]);
-	});
+	}
 });

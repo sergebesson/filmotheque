@@ -146,8 +146,9 @@ Le serveur sert uniquement le client compilé dans `www/dist`.
 Le client utilise Vue 3, Vue Router 5, Vuetify et Vuelidate 2, avec des composants
 `.vue` compilés par Vite. Les templates ne sont plus compilés dans le navigateur.
 L'Options API (`data`, `computed`, `watch`, `methods`) est conservée. Les styles
-propres aux composants sont dans leurs `.vue` ; les styles communs restent dans
-`modules/filmotheque/filmotheque.css`.
+propres à chaque composant figurent dans son fichier `.vue`. Le bloc `<style>`
+du composant racine [filmotheque.vue](www/modules/filmotheque/filmotheque.vue)
+regroupe la palette et les styles communs.
 
 #### L'arborescence des sources
 
