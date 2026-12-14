@@ -339,9 +339,16 @@ test("statistiques HTTP 4173 : listes paginées, tri et accès administrateur", 
 		assert.equal(detail.name, name);
 		assert.deepEqual(detail.statistics, { downloads, viewings });
 	};
+	const assertMovieTotals = async(id, expected, headers = admin) => {
+		const response = await getTotals(`movies/${id}`, headers);
+		assert.equal(response.status, 200);
+		assert.equal(response.headers.get("cache-control"), "no-store");
+		assert.deepEqual(await response.json(), expected);
+	};
 
 	await assertPage("movies", { items: [ movie(4), movie(1), movie(2), movie(3) ], count: 4 });
 	await assertPage("users", { items: [ account("serge"), account("alice"), account("bruno") ], count: 3 });
+	await assertMovieTotals("72547", zero, reader);
 	const download = await fetch(`${origin}/movies/72547/download`, { headers: reader });
 	assert.equal(download.status, 200);
 	assert.equal(await download.text(), "Contenu de test");
@@ -353,6 +360,15 @@ test("statistiques HTTP 4173 : listes paginées, tri et accès administrateur", 
 	}
 	await assertPage("movies", { items: [ movie(3, 1, 1), movie(2, 0, 1) ], count: 4, pageSize: 2 });
 	await assertPage("movies", { items: [ movie(4), movie(1) ], count: 4, page: 2, pageSize: 2 });
+	await assertMovieTotals("72547", { downloads: 1, viewings: 1 });
+	await assertMovieTotals("72547", { downloads: 1, viewings: 1 }, reader);
+	await assertMovieTotals("72546", { downloads: 0, viewings: 1 });
+	const missingMovie = await getTotals("movies/99999", admin);
+	assert.equal(missingMovie.status, 404);
+	assert.deepEqual(await missingMovie.json(), { status: 404, error_description: "Not Found" });
+	const anonymousMovie = await getTotals("movies/72547");
+	assert.equal(anonymousMovie.status, 401);
+	assert.equal(await anonymousMovie.text(), "");
 	await assertPage("users", { items: [ account("alice", 1, 1), account("bruno", 0, 1) ], count: 3, pageSize: 2 });
 	await assertPage("users", { items: [ account("serge") ], count: 3, page: 2, pageSize: 2 });
 	await assertUserTotals(account("alice", 1, 1));

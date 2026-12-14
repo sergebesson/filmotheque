@@ -5,8 +5,8 @@ import MovieListActions from "./movie-list-actions.vue";
 
 export default {
 	components: { MovieListActions, VOverlay },
-	props: { movie: { type: Object, required: true }, compact: Boolean },
-	emits: ["watch-movie"],
+	props: { movie: { type: Object, required: true }, compact: Boolean, selected: Boolean, expanded: Boolean },
+	emits: ["open-detail", "download-movie", "watch-movie", "move-selection"],
 	data: () => ({ actionsOpen: false }),
 	watch: {
 		compact() { this.actionsOpen = false; },
@@ -19,10 +19,17 @@ export default {
 		focusActions() {
 			if (this.actionsOpen) { this.$refs.actions.$el.querySelector("a[download]").focus({ preventScroll: true }); }
 		},
-		watchMovie(button) {
-			const activator = this.compact ? this.$refs.actionsOverlay.activatorEl : button;
+		openDetail() {
 			this.actionsOpen = false;
-			this.$emit("watch-movie", this.movie, activator);
+			this.$emit("open-detail", this.movie);
+		},
+		downloadMovie() {
+			this.actionsOpen = false;
+			this.$emit("download-movie", this.movie);
+		},
+		watchMovie() {
+			this.actionsOpen = false;
+			this.$emit("watch-movie", this.movie);
 		},
 	},
 };
@@ -30,14 +37,19 @@ export default {
 
 <template>
 	<div role="listitem">
-		<v-list-item class="movie-list-item">
-			<div class="movie-list-item-text">
-				<span class="titre">{{ movie.title }}</span>
+		<v-list-item class="movie-list-item" :class="{ 'movie-list-item-selected': selected }">
+			<button
+				type="button" class="movie-list-item-text" :aria-current="selected || undefined" :aria-expanded="expanded"
+				:aria-controls="expanded ? 'movie-detail' : undefined" :aria-labelledby="`movie-title-${movie._id}`"
+				@mousedown.left.prevent @click="openDetail"
+				@keydown.up="$emit('move-selection', $event)" @keydown.down="$emit('move-selection', $event)"
+			>
+				<span :id="`movie-title-${movie._id}`" class="titre">{{ movie.title }}</span>
 				<span class="file">{{ movie.file_name }} - {{ byteSize(movie.size) }}</span>
-			</div>
+			</button>
 			<template #append>
 				<v-overlay
-					v-if="compact" ref="actionsOverlay" v-model="actionsOpen"
+					v-if="compact" v-model="actionsOpen"
 					location-strategy="connected" location="bottom end" :offset="2" scroll-strategy="reposition"
 					:scrim="false" :transition="false" content-class="movie-list-actions-popover"
 					@after-enter="focusActions"
@@ -50,10 +62,10 @@ export default {
 					</template>
 					<movie-list-actions
 						:id="`movie-actions-${movie._id}`" ref="actions" :movie="movie"
-						@activate="actionsOpen = false" @watch-movie="watchMovie"
+						@external-link-activated="actionsOpen = false" @download-movie="downloadMovie" @watch-movie="watchMovie"
 					/>
 				</v-overlay>
-				<movie-list-actions v-else :movie="movie" @watch-movie="watchMovie" />
+				<movie-list-actions v-else :movie="movie" @download-movie="downloadMovie" @watch-movie="watchMovie" />
 			</template>
 		</v-list-item>
 		<v-divider />

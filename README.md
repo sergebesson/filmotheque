@@ -26,6 +26,7 @@ la protection des données, la restauration et le retour au stockage JSON.
     - [Structure de la page](#structure-de-la-page)
     - [Les stores](#les-stores-1)
     - [Installation et démarrage](#installation-et-démarrage)
+    - [Clé API TMDB](#clé-api-tmdb)
     - [Déploiement d’une révision](#déploiement-dune-révision)
     - [Vérifications](#vérifications)
 
@@ -244,6 +245,22 @@ Dans un deuxième terminal, `npm run build:watch` reconstruit le client à chaqu
 modification. Recharger le navigateur pour voir le résultat ; aucun autre serveur
 web n'est nécessaire. Les URL avec hash (`#/movies`, `#/users/list`, etc.) sont conservées.
 
+#### Clé API TMDB
+
+Pour les informations TMDB de la fiche film, renseigner la clé API v3 dans
+`tmdb.apiKey` dans le fichier JSON ou YAML de l’instance, conservé hors du dépôt.
+La valeur « à définir » dans la configuration par défaut sert de repère.
+La variable d’environnement `TMDB_API_KEY` du processus serveur est prioritaire
+sur le fichier. Redémarrer le processus après une modification.
+
+Ce réglage est facultatif. Pour un film du catalogue, la route authentifiée
+`GET /api/movies/{movie_id}/details` répond 503 si la clé est absente, vide
+ou vaut « à définir ». Le serveur démarre et la liste Films, le téléchargement et le
+streaming restent accessibles. Le réglage est réservé au serveur, à l’écart
+de la configuration envoyée au navigateur et des journaux.
+
+[Authentification de l’API TMDB](https://developer.themoviedb.org/docs/authentication-application)
+
 #### Déploiement d’une révision
 
 Lancer [`scripts/deploy.sh`](scripts/deploy.sh) depuis la racine du dépôt, avec
@@ -424,6 +441,7 @@ opération ne répare pas les documents des comptes eux-mêmes.
 
 ```sh
 npm run lint
+# Si aucun Chromium système ou personnalisé n’est disponible
 npx --prefix www playwright install chromium
 npm test
 ```
@@ -513,22 +531,56 @@ les parcours films et utilisateurs sans utiliser les données de `data`. Le port
 ces tests contre l'application normale de `npm start` sur 8080. Les deux serveurs
 servent toutefois le même `www/dist`, reconstruit par `npm test`.
 
+Sous Linux, la suite principale et la suite de transfert exécutent chacune
+les profils `desktop` et `mobile` en parallèle avec un worker par profil. Chaque profil démarre son propre
+serveur sur le port 4173 (`localhost` et `127.0.0.2`, respectivement), avec
+sa propre base LMDB, ses films et ses compteurs. Si la seconde adresse locale
+est indisponible, lancer `PLAYWRIGHT_SERIAL=true npm test` pour retrouver
+l’exécution séquentielle sur `localhost`. Ce mode est utilisé par défaut hors
+Linux. La suite du catalogue vide reste séquentielle.
+
 La suite du transfert démarre successivement une source et une destination LMDB
 distinctes pour chaque profil Playwright. Le JSON de test est supprimé après
 lecture et les traces réseau de cette suite sont désactivées.
 
-Pour utiliser le Chromium déjà installé sur ce runner plutôt que le télécharger :
+`npm test` utilise automatiquement `/usr/bin/chromium` si ce fichier est
+exécutable. Sinon, Playwright utilise son propre navigateur. Un chemin fourni
+dans `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` reste prioritaire pour les trois suites.
 
 ```sh
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm test
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/chromium/chrome npm test
 ```
 
 Les projets `desktop` (1280 × 800) et `mobile` (390 × 844, `isMobile` et tactile)
 utilisent tous les deux **Chromium**. Ce n'est ni Safari/iOS, ni Firefox, ni un
 appareil physique. Les parcours navigateur, y compris le lecteur non administrateur,
 utilisent la page du projet ; le lecteur surcharge seulement l'authentification.
-Les tests HTTP, stores et configuration s'exécutent dans Node avec `fetch` simulé :
-leur répétition sous les deux projets ne vérifie pas un rendu mobile.
+Le projet `desktop` exécute une seule fois les tests sans navigateur. Les tests
+HTTP, stores et configuration simulent `fetch` dans Node. Les tests de diffusion
+vidéo interrogent le serveur de fixtures.
+Les variantes de versions du flash, de fuseaux horaires et de noms d'utilisateurs
+COR-02 sont toutes couvertes sur ordinateur. Sur mobile, Playwright conserve
+une ouverture du flash, une mise à jour sans ouverture, le fuseau Europe/Paris
+et un nom contenant `%23`. Le projet mobile exclut les cas marqués `@desktopOnly`.
+COR-02 vérifie la recherche, l’avatar, le lien et le rechargement pour chaque nom.
+Les noms contenant `#` et `%23` suivent aussi le parcours complet de création,
+de modification et de suppression. Pour les erreurs de contrôle du nom et de
+chargement du détail, la reprise est vérifiée avec une erreur JSON sur les deux
+profils et avec les erreurs HTML et réseau sur ordinateur.
+
+Pour enregistrer les captures d’écran prévues à chaque étape des scénarios,
+lancer `SCREENSHOTS=true npm test`. Par défaut, Playwright conserve les captures
+automatiques en cas d’échec uniquement. La suite de transfert garde les captures
+automatiques et les traces désactivées pour protéger les mots de passe, même
+avec `SCREENSHOTS=true`. Seules les captures explicitement prévues par cette
+suite sont alors enregistrées. Les captures peuvent contenir des données de test.
+
+Le rapport Playwright affiche la durée de chaque scénario. Pour mesurer la durée
+totale, compilation et tests serveur compris, lancer `time npm test` sous Bash.
+Les traces Playwright sont désactivées par défaut. Avec `TRACE=true npm test`,
+Playwright enregistre les traces et conserve celles des tests en échec pour la
+suite principale et le catalogue vide. La suite de transfert les désactive
+même avec `TRACE=true` pour protéger les mots de passe.
 
 Dans `client.spec.js`, une fixture automatique surveille les exceptions JavaScript
 non interceptées de toutes les pages du contexte, avant navigation et jusqu'à la

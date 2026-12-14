@@ -104,3 +104,102 @@ movie_list:
       type: array
       items:
         $ref: "schemas.yml#/movie"
+
+movie_details:
+  type: object
+  additionalProperties: false
+  required: [ title, original_title, origin_country, year, french_release, us_certification, runtime_minutes, genres, poster_url, trailer_url, vote_average, vote_count, synopsis ]
+  properties:
+    title:
+      description: Titre fourni par TMDB
+      type: string
+      nullable: true
+    original_title:
+      description: Titre original fourni par TMDB
+      type: string
+      nullable: true
+    origin_country:
+      description: Codes à deux lettres des pays d’origine fournis par TMDB
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        pattern: '^[A-Z]{2}$'
+    year:
+      description: Année de sortie
+      type: integer
+      minimum: 1
+      maximum: 9999
+      nullable: true
+    french_release:
+      description: Date, mode et classification de la sortie retenue pour la France
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [ date, mode, certification ]
+      properties:
+        date:
+          type: string
+          format: date
+        mode:
+          type: string
+          enum: [ premiere, limited_theatrical, theatrical, digital, physical, television ]
+        certification:
+          description: Code de classification français fourni par TMDB pour cette sortie
+          type: string
+          nullable: true
+          enum: [ 'TP', 'U', '10', '12', '16', '18', null ]
+    us_certification:
+      description: Code MPA fourni par TMDB pour une sortie américaine, en l’absence de classification française
+      type: string
+      nullable: true
+      enum: [ 'G', 'PG', 'PG-13', 'R', 'NC-17', null ]
+    runtime_minutes:
+      description: Durée du film en minutes
+      type: integer
+      minimum: 1
+      nullable: true
+    genres:
+      description: Noms des genres fournis par TMDB
+      type: array
+      items:
+        type: string
+    poster_url:
+      description: URL HTTPS de l’affiche publique TMDB
+      type: string
+      format: uri
+      nullable: true
+    trailer_url:
+      description: URL HTTPS de la bande-annonce de langue française retenue, avec priorité aux vidéos officielles référencées par TMDB
+      type: string
+      format: uri
+      nullable: true
+    vote_average:
+      description: Note moyenne TMDB sur 10
+      type: number
+      minimum: 0
+      maximum: 10
+      nullable: true
+    vote_count:
+      description: Nombre de votes TMDB
+      type: integer
+      minimum: 0
+      nullable: true
+    synopsis:
+      description: Synopsis fourni par TMDB
+      type: string
+      nullable: true
+
+movie_details_error:
+  type: object
+  additionalProperties: false
+  required: [ status, error_description, code ]
+  properties:
+    status:
+      type: integer
+      enum: [ 404, 502, 503, 504 ]
+    error_description:
+      type: string
+    code:
+      type: string
+      enum: [ movie_not_found, tmdb_movie_not_found, tmdb_request_failed, tmdb_not_configured, tmdb_timeout ]

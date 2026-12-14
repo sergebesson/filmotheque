@@ -50,6 +50,9 @@ export default {
 		this.resizeObserver.disconnect();
 	},
 	methods: {
+		scrollToBottom() {
+			this.$el.scrollTop = this.$el.scrollHeight;
+		},
 		fillIfNeeded() {
 			const { clientHeight, scrollHeight } = this.$el;
 			const { page, totalPages, loading } = this.storeList.state;
