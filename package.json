@@ -6,7 +6,7 @@
 	"main": "index.js",
 	"scripts": {
 		"postinstall": "npm --prefix www install",
-		"test": "npm run build && npm run test:server && if [ -x /usr/bin/chromium ]; then export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-/usr/bin/chromium}; fi && npm run test:client && npm run test:client:empty && npm run test:client:transfer",
+		"test": "npm run build && npm run test:server && npm run test:client && npm run test:client:empty && npm run test:client:transfer",
 		"test:server": "node --test --test-concurrency=1 server/tests/*.test.js",
 		"test:client:empty": "npm --prefix www run test:empty",
 		"test:client:transfer": "npm --prefix www test -- --config=playwright.transfer.config.js",

@@ -6,7 +6,7 @@ import MovieListActions from "./movie-list-actions.vue";
 export default {
 	components: { MovieListActions, VOverlay },
 	props: { movie: { type: Object, required: true }, compact: Boolean, selected: Boolean, expanded: Boolean },
-	emits: ["open-detail", "download-movie", "watch-movie", "move-selection"],
+	emits: ["open-detail", "move-selection"],
 	data: () => ({ actionsOpen: false }),
 	watch: {
 		compact() { this.actionsOpen = false; },
@@ -22,14 +22,6 @@ export default {
 		openDetail() {
 			this.actionsOpen = false;
 			this.$emit("open-detail", this.movie);
-		},
-		downloadMovie() {
-			this.actionsOpen = false;
-			this.$emit("download-movie", this.movie);
-		},
-		watchMovie() {
-			this.actionsOpen = false;
-			this.$emit("watch-movie", this.movie);
 		},
 	},
 };
@@ -62,10 +54,10 @@ export default {
 					</template>
 					<movie-list-actions
 						:id="`movie-actions-${movie._id}`" ref="actions" :movie="movie"
-						@external-link-activated="actionsOpen = false" @download-movie="downloadMovie" @watch-movie="watchMovie"
+						@click="actionsOpen = false" @auxclick="actionsOpen = false"
 					/>
 				</v-overlay>
-				<movie-list-actions v-else :movie="movie" @download-movie="downloadMovie" @watch-movie="watchMovie" />
+				<movie-list-actions v-else :movie="movie" />
 			</template>
 		</v-list-item>
 		<v-divider />

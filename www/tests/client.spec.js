@@ -137,6 +137,19 @@ test("films : la recherche reçoit le focus après rechargement et affichage du 
 	await expect(search).toHaveValue("Film de test 17");
 });
 
+test("films : la navigation clavier utilise la nouvelle recherche après un détour par les utilisateurs", async ({ page }) => {
+	await page.goto("/#/movies");
+	const search = page.locator(".movie-list-tools-bar input");
+	await expect(search).toBeFocused();
+	await page.evaluate(() => { location.hash = "/users/list"; });
+	await expect(page.locator(".user-tools-bar input")).toBeVisible();
+	await page.evaluate(() => { location.hash = "/movies"; });
+	await expect(page.locator(".movie-list-item-selected")).toContainText("Film de test 01");
+	await search.press("ArrowDown");
+	await expect(page.locator(".movie-list-item-selected")).toContainText("Film de test 02");
+	await expect(search).toBeFocused();
+});
+
 test("films : pagination, recherche et chargement complet", async ({ page }, testInfo) => {
 	await page.setViewportSize({ ...page.viewportSize(), height: 400 });
 	await page.goto("/");
@@ -371,6 +384,9 @@ test("fiche film : clavier, sélection et retour à la recherche au même endroi
 		expect((await detail.boundingBox()).width).toBe(listBox.width);
 	} else {
 		await expect(search).not.toHaveAttribute("data-lost-focus", "true");
+		await heading.focus();
+		await opener.click();
+		await expect(search).toBeFocused();
 		await expect(opener).toHaveAttribute("aria-expanded", "true");
 		await expect(opener).toHaveCSS("border-left-color", "rgb(139, 69, 19)");
 		await expect(page.locator(".movie-list-item-selected")).toContainText("Film de test 12");

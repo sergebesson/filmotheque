@@ -3,7 +3,6 @@ import groupBy from "lodash/groupBy.js";
 import MovieDetail from "./components/movie-detail.vue";
 import MovieListItem from "./components/movie-list-item.vue";
 import MoviePlayer from "./components/movie-player.vue";
-import { movieDownloadUrl } from "./movie-download.js";
 import { movieListStore } from "../../stores/movie-list.store.js";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
@@ -12,12 +11,17 @@ function findMovieTitleButton(movieId) {
 	return document.getElementById(`movie-title-${movieId}`)?.closest("button");
 }
 
-function findMovieSearchInput() {
-	return document.querySelector(".movie-list-tools-bar input");
-}
-
 export default {
 	components: { MovieDetail, MovieListItem, MoviePlayer },
+	inject: ["navigationFocus"],
+	provide() {
+		return {
+			movieActions: {
+				afterDownload: this.focusAfterMovieAction,
+				watch: this.watchMovie,
+			},
+		};
+	},
 	data: () => ({
 		movieListStore, compact: false, selectedMovieId: null, detailMovie: null,
 		playingMovie: null, keyboardPaginationPending: false,
@@ -30,6 +34,14 @@ export default {
 		},
 	},
 	watch: {
+		detailMovie: {
+			flush: "post",
+			handler() { this.restoreFocus(); },
+		},
+		playingMovie: {
+			flush: "post",
+			handler(movie) { if (!movie) { this.restoreFocus(); } },
+		},
 		"movieListStore.state.loading"(loading) {
 			if (!loading) { this.keyboardPaginationPending = false; }
 		},
@@ -40,7 +52,7 @@ export default {
 				const movie = movies.find(item => item._id === this.selectedMovieId) ?? movies[0];
 				this.selectedMovieId = movie?._id ?? null;
 				if (!this.detailMovie || this.detailMovie._id === movie?._id) { return; }
-				if (movie) { void this.openDetail(movie); } else { void this.closeDetail(); }
+				if (movie) { this.openDetail(movie); } else { this.closeDetail(); }
 			},
 		},
 	},
@@ -59,33 +71,32 @@ export default {
 	methods: {
 		// L'API fournit une date sans heure : minuit local, pas minuit UTC.
 		dateAddedFilter(dateAdded) { return dateFormat.format(new Date(`${dateAdded}T00:00:00`)); },
-		async openDetail(movie) {
+		openDetail(movie) {
 			this.selectedMovieId = movie._id;
+			if (this.detailMovie === movie) { this.restoreFocus(); return; }
 			this.detailMovie = movie;
-			await this.$nextTick();
-			this.focusSearchOrDetail();
 		},
 		handleDocumentKeydown(event) {
-			if (event.defaultPrevented || event.isComposing) { return; }
-			if (event.key === "Escape") {
-				this.closeDetailByKey(event);
-				return;
-			}
-			const search = findMovieSearchInput();
-			const fromSearch = event.target === search;
-			const fromUnfocusedDetail = event.target === document.body && this.detailMovie && !this.playingMovie && !search?.getClientRects().length;
-			if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-				if (fromSearch) {
-					this.moveSelectionByKey(event, this.selectedMovieId);
-				} else if (fromUnfocusedDetail) {
-					this.moveSelectionByKey(event, this.detailMovie._id);
-				}
-			} else if (event.key === "Enter") {
-				this.handleEnter(event, fromSearch, fromUnfocusedDetail);
+			if (event.defaultPrevented || event.isComposing || this.playingMovie) { return; }
+			const fromSearch = event.target === this.navigationFocus.search;
+			// Sur mobile, la fermeture du clavier peut rendre le focus au document.
+			const fromUnfocusedDetail = event.target === document.body && this.detailMovie && !this.navigationFocus.searchVisible;
+			switch (event.key) {
+				case "Escape":
+					this.closeDetailByKey(event);
+					break;
+				case "ArrowUp":
+				case "ArrowDown":
+					if (fromSearch) { this.moveSelectionByKey(event, this.selectedMovieId); }
+					else if (fromUnfocusedDetail) { this.moveSelectionByKey(event, this.detailMovie._id); }
+					break;
+				case "Enter":
+					this.handleEnter(event, fromSearch, fromUnfocusedDetail);
+					break;
 			}
 		},
 		handleEnter(event, fromSearch, fromUnfocusedDetail) {
-			if (event.repeat || event.metaKey || event.shiftKey || (event.ctrlKey && event.altKey) || this.playingMovie) { return; }
+			if (event.repeat || event.metaKey || event.shiftKey || (event.ctrlKey && event.altKey)) { return; }
 			if (event.ctrlKey || event.altKey) {
 				if (!fromSearch && !fromUnfocusedDetail && !this.$el.contains(event.target)) { return; }
 			} else if (!fromSearch || this.detailMovie) { return; }
@@ -94,17 +105,17 @@ export default {
 			event.preventDefault();
 			if (event.ctrlKey) { this.downloadMovieByKey(movie); }
 			else if (event.altKey) { this.watchMovie(movie); }
-			else { void this.openDetail(movie); }
+			else { this.openDetail(movie); }
 		},
 		downloadMovieByKey(movie) {
 			const link = document.createElement("a");
-			link.href = movieDownloadUrl(movie._id);
+			link.href = this.movieListStore.downloadUrl(movie._id);
 			link.download = movie.file_name;
 			link.hidden = true;
 			document.body.append(link);
 			link.click();
 			link.remove();
-			void this.focusAfterMovieAction(movie);
+			this.focusAfterMovieAction(movie);
 		},
 		moveSelectionByKey(event, movieId) {
 			if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) { return; }
@@ -113,7 +124,7 @@ export default {
 		moveSelection(movieId, offset, event) {
 			const movies = Object.values(this.moviesByGroup).flat();
 			if (movies.length === 0) { return; }
-			const fromSearch = document.activeElement === findMovieSearchInput();
+			const fromSearch = document.activeElement === this.navigationFocus.search;
 			const index = movies.findIndex(movie => movie._id === movieId);
 			if (index < 0 && !fromSearch) { return; }
 			const next = movies[index < 0 ? 0 : index + offset];
@@ -127,10 +138,10 @@ export default {
 			event?.preventDefault();
 			button.scrollIntoView({ block: "nearest" });
 			if (this.detailMovie) {
-				void this.openDetail(next);
+				this.openDetail(next);
 			} else {
 				this.selectedMovieId = next._id;
-				this.focusSearchOrDetail();
+				this.restoreFocus();
 			}
 		},
 		async loadNextPageForSelection(movieId, event) {
@@ -154,50 +165,41 @@ export default {
 			}
 		},
 		closeDetailByKey(event) {
-			if (!this.detailMovie || this.playingMovie) { return; }
-			if (event.target !== document.body && event.target !== findMovieSearchInput() && !this.$el.contains(event.target)) { return; }
+			if (!this.detailMovie) { return; }
+			if (event.target !== document.body && event.target !== this.navigationFocus.search && !this.$el.contains(event.target)) { return; }
 			event.preventDefault();
-			void this.closeDetail();
+			this.closeDetail();
 		},
-		async closeDetail() {
+		closeDetail() {
 			this.detailMovie = null;
-			await this.$nextTick();
-			this.focusSearchOrDetail();
 		},
 		watchMovie(movie) {
 			this.playingMovie = movie;
 		},
-		async closePlayer() {
-			const movie = this.playingMovie;
-			if (!movie) { return; }
+		closePlayer() {
+			if (!this.playingMovie) { return; }
+			this.selectedMovieId = this.detailMovie?._id ?? this.playingMovie._id;
 			this.playingMovie = null;
-			await this.focusAfterMovieAction(movie);
 		},
-		async focusAfterMovieAction(movie) {
+		focusAfterMovieAction(movie) {
 			this.selectedMovieId = this.detailMovie?._id ?? movie._id;
+			this.restoreFocus();
+		},
+		async restoreFocus() {
+			// Attendre le montage du nouveau titre de fiche ou la fermeture du menu.
 			await this.$nextTick();
-			this.focusSearchOrDetail();
+			if (!this.playingMovie) { this.navigationFocus.focus(); }
 		},
-		focusSearchOrDetail() {
-			if (this.playingMovie) { return; }
-			const search = findMovieSearchInput();
-			// Le champ peut encore être actif juste après avoir été masqué.
-			if (search?.getClientRects().length) {
-				search.focus({ preventScroll: true });
-			} else {
-				this.$refs.detail?.focusTitle();
-			}
-		},
-		focusSearchAfterContentClick(event) {
+		focusAfterContentClick(event) {
 			if (event.target.closest("a, button, input")) { return; }
-			findMovieSearchInput()?.focus({ preventScroll: true });
+			this.restoreFocus();
 		},
 	},
 };
 </script>
 
 <template>
-	<div class="movie-list" :class="{ 'has-detail': detailMovie }" @click="focusSearchAfterContentClick">
+	<div class="movie-list" :class="{ 'has-detail': detailMovie }" @click="focusAfterContentClick">
 		<div ref="listPanel" class="movie-list-panel">
 			<div v-if="movieListStore.state.movies.length === 0 && !movieListStore.state.loading" class="empty">Aucun film</div>
 			<infinite-list v-else ref="infiniteList" :store-list="movieListStore">
@@ -208,8 +210,7 @@ export default {
 							v-for="movie in groupMovies" :key="movie._id" :movie="movie" :compact="compact"
 							:selected="selectedMovieId === movie._id" :expanded="detailMovie?._id === movie._id"
 							class="infinite-list-transition-item"
-							@open-detail="openDetail" @watch-movie="watchMovie" @move-selection="moveSelectionByKey($event, movie._id)"
-							@download-movie="focusAfterMovieAction"
+							@open-detail="openDetail" @move-selection="moveSelectionByKey($event, movie._id)"
 						/>
 					</transition-group>
 				</div>
@@ -217,9 +218,8 @@ export default {
 		</div>
 		<div v-if="detailMovie" class="movie-list-detail-panel">
 			<movie-detail
-				:key="detailMovie._id" ref="detail" :movie="detailMovie"
-				@close="closeDetail" @watch-movie="watchMovie" @swipe="moveSelection(detailMovie._id, $event)"
-				@download-movie="focusAfterMovieAction"
+				:key="detailMovie._id" :movie="detailMovie"
+				@close="closeDetail" @swipe="moveSelection(detailMovie._id, $event)"
 				@keydown.up="moveSelectionByKey($event, detailMovie._id)" @keydown.down="moveSelectionByKey($event, detailMovie._id)"
 			/>
 			<div v-if="keyboardPaginationPending" class="movie-list-page-loading" role="status">

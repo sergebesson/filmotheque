@@ -55,28 +55,6 @@ export default {
 		},
 	},
 	methods: {
-		async download() {
-			if (this.busy) { return; }
-			this.busy = "export";
-			try {
-				const { data, headers } = await callApiBackend({
-					url: "/api/users/admin/export", download: true, validateStatus: status => status === 200,
-				});
-				const filename = /^attachment;\s*filename="(filmotheque-utilisateurs-\d{4}-\d{2}-\d{2}\.json)"$/i
-					.exec(headers.get("content-disposition"))?.[1];
-				if (!filename || !data.size || !/^application\/json(?:\s*;|$)/i.test(data.type)) {
-					throw new Error();
-				}
-				const url = URL.createObjectURL(data);
-				const link = Object.assign(document.createElement("a"), { href: url, download: filename });
-				try { link.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-			} catch (error) {
-				showTransferError(error?.response?.status === 401 ? "Le transfert est réservé à l’administrateur." :
-					"Impossible de télécharger le fichier des utilisateurs. Aucun fichier n’a été téléchargé.");
-			} finally {
-				this.busy = "";
-			}
-		},
 		async selectFile(event) {
 			const file = event.target.files[0];
 			event.target.value = "";
@@ -150,7 +128,7 @@ export default {
 				<v-alert variant="tonal" type="warning" title="Fichier confidentiel">
 					Le JSON contient les mots de passe en clair. Utilisez HTTPS hors développement local et conservez le fichier sur un support privé chiffré.
 				</v-alert>
-				<v-btn color="primary" variant="flat" prepend-icon="download" :disabled="!!busy" :loading="busy === 'export'" @click="download">
+				<v-btn color="primary" variant="flat" prepend-icon="download" :disabled="!!busy" href="/api/users/admin/export">
 					Télécharger le JSON
 				</v-btn>
 			</v-tabs-window-item>

@@ -6,11 +6,11 @@
  * sinon conservé comme texte. validateStatus accepte les 2xx par défaut, après ce décodage.
  * Rejette les statuts refusés par validateStatus avec error.response = { status, data } ;
  * les erreurs réseau et de décodage JSON sont propagées telles quelles à l'appelant.
- * jsonFile envoie le fichier JSON tel quel ; download conserve le Blob et les en-têtes en cas de succès.
- * @param {{url: string, method?: string, params?: object, data?: unknown, jsonFile?: File, download?: boolean, validateStatus?: (status: number) => boolean}} request
+ * jsonFile envoie le fichier JSON tel quel.
+ * @param {{url: string, method?: string, params?: object, data?: unknown, jsonFile?: File, validateStatus?: (status: number) => boolean}} request
  */
 async function callApiBackend({
-	url, method = "get", params = {}, data, jsonFile, download = false,
+	url, method = "get", params = {}, data, jsonFile,
 	validateStatus = (status) => status >= 200 && status < 300,
 }) {
 	const requestUrl = new URL(url, document.baseURI);
@@ -27,9 +27,6 @@ async function callApiBackend({
 		// Ne pas resoumettre le fichier si le serveur répond par une redirection.
 		...(jsonFile && { redirect: "error" }),
 	});
-	if (download && validateStatus(response.status)) {
-		return { status: response.status, data: await response.blob(), headers: response.headers };
-	}
 	const text = await response.text();
 	const result = {
 		status: response.status,

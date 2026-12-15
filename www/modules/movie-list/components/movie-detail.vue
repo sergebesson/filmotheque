@@ -1,5 +1,6 @@
 <script>
 import { callApiBackend } from "../../../common/call-api-backend.js";
+import { movieListStore } from "../../../stores/movie-list.store.js";
 import { counters, formatCount } from "../../statistics/counters.js";
 import MovieListActions from "./movie-list-actions.vue";
 
@@ -40,8 +41,9 @@ function comparableTitle(title) {
 
 export default {
 	components: { MovieListActions },
+	inject: ["navigationFocus"],
 	props: { movie: { type: Object, required: true } },
-	emits: ["close", "download-movie", "watch-movie", "swipe"],
+	emits: ["close", "swipe"],
 	data: () => ({
 		details: null, errorCode: null, posterFailed: false, certificationHelpOpen: false, trailerOpen: false,
 		swipeStart: null, statistics: null, counters,
@@ -108,6 +110,8 @@ export default {
 		void this.loadDetails();
 		void this.loadStatistics();
 	},
+	mounted() { this.navigationFocus.detail = this.$refs.title; },
+	beforeUnmount() { this.navigationFocus.detail = null; },
 	methods: {
 		formatCount,
 		focusTitle() { this.$refs.title.focus({ preventScroll: true }); },
@@ -136,7 +140,7 @@ export default {
 			this.errorCode = null;
 			this.posterFailed = false;
 			try {
-				const { data } = await callApiBackend({ url: `/api/movies/${this.movie._id}/details` });
+				const { data } = await callApiBackend({ url: movieListStore.detailsUrl(this.movie._id) });
 				this.details = data;
 			} catch (error) {
 				this.errorCode = error.response?.data?.code ?? "tmdb_request_failed";
@@ -167,9 +171,7 @@ export default {
 			<div class="movie-detail-toolbar">
 				<h2 id="movie-detail-title" ref="title" tabindex="-1">{{ title }}</h2>
 				<div class="movie-detail-controls">
-					<movie-list-actions
-						:movie="movie" media-only @download-movie="$emit('download-movie', movie)" @watch-movie="$emit('watch-movie', movie)"
-					/>
+					<movie-list-actions :movie="movie" media-only />
 					<v-btn icon size="44" aria-label="Fermer la fiche" @click="$emit('close')">
 						<v-icon icon="close" />
 						<v-tooltip activator="parent" :open-delay="500">Fermer la fiche</v-tooltip>

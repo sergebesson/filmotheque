@@ -1,5 +1,5 @@
 <script>
-import { movieDownloadUrl } from "../movie-download.js";
+import { movieListStore } from "../../../stores/movie-list.store.js";
 
 const sites = [
 	{ id: "themoviedb", label: "TMDB" },
@@ -8,11 +8,10 @@ const sites = [
 ];
 
 export default {
+	inject: ["movieActions"],
 	props: { movie: { type: Object, required: true }, mediaOnly: Boolean },
-	emits: ["external-link-activated", "download-movie", "watch-movie"],
-	data: () => ({ sites }),
+	data: () => ({ sites, movieListStore }),
 	methods: {
-		movieDownloadUrl,
 		open(site, target) {
 			let url = "";
 			switch (site) {
@@ -22,7 +21,6 @@ export default {
 				default: return;
 			}
 			window.open(url, target || site);
-			this.$emit("external-link-activated");
 		},
 	},
 };
@@ -32,13 +30,13 @@ export default {
 	<div class="movie-list-actions" role="group" :aria-label="`Actions pour ${movie.title}`">
 		<v-btn
 			icon size="44" aria-label="Télécharger" aria-keyshortcuts="Control+Enter"
-			:href="movieDownloadUrl(movie._id)" :download="movie.file_name" @click="$emit('download-movie')"
+			:href="movieListStore.downloadUrl(movie._id)" :download="movie.file_name" @click="movieActions.afterDownload(movie)"
 		>
 			<v-icon icon="file_download" />
 			<v-tooltip activator="parent" :open-delay="500" open-on-focus>Télécharger · Ctrl + Entrée</v-tooltip>
 		</v-btn>
 		<v-btn
-			icon size="44" aria-label="Regarder en streaming" aria-keyshortcuts="Alt+Enter" aria-haspopup="dialog" @click="$emit('watch-movie')"
+			icon size="44" aria-label="Regarder en streaming" aria-keyshortcuts="Alt+Enter" aria-haspopup="dialog" @click="movieActions.watch(movie)"
 		>
 			<v-icon icon="play_arrow" />
 			<v-tooltip activator="parent" :open-delay="500" open-on-focus>Regarder en streaming · Alt + Entrée</v-tooltip>

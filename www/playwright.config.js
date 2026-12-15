@@ -1,4 +1,17 @@
+import { accessSync, constants } from "node:fs";
 import { defineConfig } from "@playwright/test";
+
+function chromiumExecutablePath() {
+	const configured = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+	if (configured) { return configured; }
+	const chromium = "/usr/bin/chromium";
+	try {
+		accessSync(chromium, constants.X_OK);
+		return chromium;
+	} catch {
+		return undefined; // Laisser Playwright choisir son navigateur.
+	}
+}
 
 export const serialConfig = defineConfig({
 	testDir: "./tests",
@@ -8,7 +21,7 @@ export const serialConfig = defineConfig({
 	use: {
 		baseURL: "http://localhost:4173",
 		httpCredentials: { username: "serge", password: "test-admin" },
-		launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH },
+		launchOptions: { executablePath: chromiumExecutablePath() },
 		screenshot: "only-on-failure",
 		trace: process.env.TRACE === "true" ? "retain-on-failure" : "off",
 	},

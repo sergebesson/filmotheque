@@ -1,8 +1,10 @@
 <script>
+import { movieListStore } from "../../../stores/movie-list.store.js";
+
 export default {
 	props: { movie: { type: Object, default: null } },
 	emits: ["close"],
-	data: () => ({ playbackFailed: false, viewingReported: false }),
+	data: () => ({ movieListStore, playbackFailed: false, viewingReported: false }),
 	beforeUnmount() { this.releaseVideo(); },
 	methods: {
 		checkViewing(video) {
@@ -14,7 +16,7 @@ export default {
 			}
 		},
 		async reportViewing() {
-			const url = `/api/movies/${this.movie._id}/viewing`;
+			const url = this.movieListStore.viewingUrl(this.movie._id);
 			try {
 				await fetch(url, {
 					method: "POST",
@@ -49,7 +51,7 @@ export default {
 		<v-card v-if="movie" :title="movie.title">
 			<v-card-text>
 				<video
-					v-if="!playbackFailed" ref="video" class="movie-player-video" :src="`/api/movies/${movie._id}/stream`"
+					v-if="!playbackFailed" ref="video" class="movie-player-video" :src="movieListStore.streamUrl(movie._id)"
 					:aria-label="movie.title" controls autoplay playsinline
 					@timeupdate="checkViewing($event.currentTarget)" @error="playbackFailed = true"
 				/>
@@ -57,7 +59,7 @@ export default {
 					<p role="alert">Impossible de lire ce film dans le navigateur. Le format ou les codecs peuvent être incompatibles.</p>
 					<v-btn
 						class="mt-3" variant="outlined" color="primary" size="large"
-						:href="`/api/movies/${movie._id}/download`" :download="movie.file_name"
+						:href="movieListStore.downloadUrl(movie._id)" :download="movie.file_name"
 					>
 						Télécharger le film
 					</v-btn>

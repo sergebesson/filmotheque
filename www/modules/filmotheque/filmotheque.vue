@@ -1,5 +1,6 @@
 <script>
 import { meStore } from "../../stores/me.store.js";
+import { navigationFocus } from "../common/navigation-focus.js";
 import Loader from "../loader/loader.vue";
 import ErrorDialog from "../error/error.vue";
 import Flash from "../flash/flash.vue";
@@ -10,6 +11,7 @@ import Profile from "../profile/profile.vue";
 // Sur une route administrative, le routeur a déjà attendu le profil.
 export default {
 	components: { Loader, ErrorDialog, Flash, Navigation, Profile },
+	provide() { return { navigationFocus: navigationFocus() }; },
 	data: () => ({ meStore }),
 };
 </script>

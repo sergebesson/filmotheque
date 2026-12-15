@@ -544,8 +544,10 @@ La suite du transfert démarre successivement une source et une destination LMDB
 distinctes pour chaque profil Playwright. Le JSON de test est supprimé après
 lecture et les traces réseau de cette suite sont désactivées.
 
-`npm test` utilise automatiquement `/usr/bin/chromium` si ce fichier est
-exécutable. Sinon, Playwright utilise son propre navigateur. Un chemin fourni
+Les trois suites Playwright utilisent automatiquement `/usr/bin/chromium` si ce
+fichier est exécutable, y compris lorsqu’elles sont lancées séparément avec
+`npm run test:client`, `npm run test:client:empty` ou `npm run test:client:transfer`.
+Sinon, Playwright utilise son propre navigateur. Un chemin fourni
 dans `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` reste prioritaire pour les trois suites.
 
 ```sh

@@ -70,8 +70,10 @@ async function downloadTransferSource(page, switchFixture) {
 	await expect(page.getByRole("heading", { name: "Exporter les utilisateurs" })).toBeVisible();
 	await expect(page.getByText(/mots de passe en clair/)).toBeInViewport();
 	const downloadEvent = page.waitForEvent("download");
-	await page.getByRole("button", { name: "Télécharger le JSON" }).click();
+	await page.getByRole("link", { name: "Télécharger le JSON" }).click();
 	const download = await downloadEvent;
+	expect(download.url()).toBe(new URL(exportPath, page.url()).href);
+	await expect(page).toHaveURL(transferPath);
 	const filename = download.suggestedFilename();
 	expect(filename).toMatch(/^filmotheque-utilisateurs-\d{4}-\d{2}-\d{2}\.json$/);
 	const downloadedFile = { name: filename, mimeType: "application/json", buffer: await readFile(await download.path()) };
@@ -164,44 +166,17 @@ test("transfert : le téléchargement de la source est réimportable sans écras
 	}
 });
 
-test("export : seul le succès avec pièce jointe déclenche un téléchargement", async ({ page, switchFixture }, testInfo) => {
+test("export : une erreur serveur ne déclenche aucun téléchargement", async ({ page, switchFixture }) => {
 	const { setInvalidExport } = await switchFixture("source", { movieCount: 0 });
 	await page.goto("/#/users/transfer");
-	const button = page.getByRole("button", { name: "Télécharger le JSON" });
-	const error = page.getByRole("dialog", { name: "ERREUR", exact: true });
 	const downloads = [];
 	page.on("download", download => downloads.push(download.suggestedFilename()));
-	const sentinel = "diagnostic-confidentiel";
-	const attachment = 'attachment; filename="filmotheque-utilisateurs-2026-01-02.json"';
-	await setInvalidExport(sentinel); // OpenAPI rejette le corps après la pose de l’en-tête.
-	try {
-		const failed = page.waitForResponse(response => new URL(response.url()).pathname === exportPath);
-		await button.click();
-		expect((await failed).status()).toBe(500);
-		await expect(error).toContainText("Aucun fichier n’a été téléchargé.");
-		await expect(error).not.toContainText(sentinel);
-		await saveScreenshot(error, testInfo, "export-refuse.png");
-		await error.getByRole("button", { name: "OK", exact: true }).click();
-	} finally {
-		await setInvalidExport();
-	}
-	for (const [status, contentDisposition] of [[200, undefined], [200, attachment.replace("attachment", "inline")], [202, attachment]]) {
-		await page.route(`**${exportPath}`, route => route.fulfill({
-			status,
-			headers: contentDisposition ? { "Content-Disposition": contentDisposition } : {},
-			json: { error_description: sentinel },
-		}), { times: 1 });
-		await button.click();
-		await expect(error).toContainText("Aucun fichier n’a été téléchargé.");
-		await expect(error).not.toContainText(sentinel);
-		await error.getByRole("button", { name: "OK", exact: true }).click();
-	}
+	// OpenAPI rejette le corps après la pose de l’en-tête de téléchargement.
+	await setInvalidExport("diagnostic-confidentiel");
+	const failed = page.waitForResponse(response => new URL(response.url()).pathname === exportPath);
+	await page.getByRole("link", { name: "Télécharger le JSON" }).click();
+	expect((await failed).status()).toBe(500);
 	expect(downloads).toEqual([]);
-	const success = page.waitForEvent("download");
-	await button.click();
-	const download = await success;
-	expect(downloads).toEqual([download.suggestedFilename()]);
-	await download.delete();
 });
 
 test("transfert : refus local et serveur, interruption réseau et reprise sur place", async ({
