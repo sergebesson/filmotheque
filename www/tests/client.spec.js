@@ -182,6 +182,16 @@ test("films : pagination, recherche et chargement complet", async ({ page }, tes
 	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toHaveValue("");
 });
 
+async function expectShortcutTooltip(action, text) {
+	const page = action.page();
+	await action.focus();
+	await expect(action).toHaveAttribute("aria-describedby", /\S+/);
+	const id = await action.getAttribute("aria-describedby");
+	const tooltip = page.getByRole("tooltip").and(page.locator(`[id="${id}"]`));
+	await expect(tooltip).toBeVisible();
+	await expect(tooltip).toHaveText(text);
+}
+
 test("films : raccourcis de téléchargement et de visionnage", async ({ page }, testInfo) => {
 	await page.goto("/#/movies");
 	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
@@ -204,15 +214,8 @@ test("films : raccourcis de téléchargement et de visionnage", async ({ page },
 	const navigationFocus = testInfo.project.name === "mobile" ? heading : search;
 	await expect(navigationFocus).toBeFocused();
 	const watch = detail.getByRole("button", { name: "Regarder en streaming", exact: true });
-	async function expectShortcutTooltip(action, text) {
-		await action.focus();
-		const id = await action.getAttribute("aria-describedby");
-		const tooltip = page.getByRole("tooltip").and(page.locator(`[id="${id}"]`));
-		await expect(tooltip).toBeVisible();
-		await expect(tooltip).toHaveText(text);
-	}
 	await expectShortcutTooltip(watch, "Regarder en streaming · Alt + Entrée");
-	const download = detail.getByRole("link", { name: "Télécharger", exact: true });
+	const download = detail.getByRole("button", { name: "Télécharger", exact: true });
 	await expectShortcutTooltip(download, "Télécharger · Ctrl + Entrée");
 	const detailDownload = page.waitForEvent("download");
 	await page.keyboard.press("Control+Enter");
@@ -240,9 +243,10 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 	const row = page.getByRole("listitem").filter({ hasText: title });
 	const toggle = row.getByRole("button", { name: `Actions pour ${title}` });
 	const actions = page.getByRole("group", { name: `Actions pour ${title}` });
-	const download = actions.getByRole("link", { name: "Télécharger", exact: true });
+	const download = actions.getByRole("button", { name: "Télécharger", exact: true });
 	const streaming = actions.getByRole("button", { name: "Regarder en streaming", exact: true });
 	const tmdb = actions.getByRole("button", { name: "TMDB", exact: true });
+	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
 	const titleElement = row.getByText(title, { exact: true });
 	await expect(titleElement).toBeVisible();
 	let detailRequests = 0;
@@ -258,7 +262,8 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 		await list.evaluate(element => { element.style.width = "599px"; });
 		await expect(toggle).toBeVisible();
 		await expect(actions).toHaveCount(0);
-		await toggle.focus();
+		await expect(toggle).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowDown");
+		await expectShortcutTooltip(toggle, "Actions · Alt + ↓");
 		await page.keyboard.press("Enter");
 		await expect(download).toBeFocused();
 		await page.keyboard.press("Tab");
@@ -266,8 +271,18 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 		await page.keyboard.press("Tab");
 		await expect(tmdb).toBeFocused();
 		await page.keyboard.press("Escape");
-		await expect(toggle).toBeFocused();
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(search).toBeFocused();
+		await page.keyboard.press("ArrowDown");
+		await expect(page.getByRole("button", { name: "Film de test 02", exact: true })).toHaveAttribute("aria-current", "true");
+		await page.keyboard.press("Alt+ArrowDown");
+		const secondActions = page.getByRole("group", { name: "Actions pour Film de test 02", exact: true });
+		await expect(secondActions.getByRole("button", { name: "Télécharger", exact: true })).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(secondActions).toBeHidden();
+		await expect(search).toBeFocused();
+		await page.keyboard.press("ArrowUp");
+		await expect(row.getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-current", "true");
 		await activate(toggle);
 		await expect(actions).toBeVisible();
 		await list.evaluate(element => { element.style.width = "600px"; });
@@ -302,7 +317,7 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 	await expect(streaming).toHaveAttribute("aria-keyshortcuts", "Alt+Enter");
 	await expect(download.locator(".v-icon")).toBeVisible();
 	await expect(streaming.locator(".v-icon")).toBeVisible();
-	expect(await actions.locator(":scope > :is(a, button, [role='separator'])").evaluateAll(elements =>
+	expect(await actions.locator(":scope > :is(button, [role='separator'])").evaluateAll(elements =>
 		elements.map(element => element.getAttribute("aria-label") ?? element.getAttribute("role"))))
 		.toEqual(["Télécharger", "Regarder en streaming", "separator", "TMDB", "AlloCiné", "IMDb"]);
 	expect(downloads).toEqual([]);
@@ -311,7 +326,6 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 	expect((await downloading).suggestedFilename()).toBe("Film de test 01.avi");
 	expect(downloads).toEqual([`${baseURL}/api/movies/72545/download`]);
 	if (mobile) { await expect(toggle).toHaveAttribute("aria-expanded", "false"); }
-	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
 	await expect(search).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(page.getByRole("button", { name: "Film de test 02", exact: true })).toHaveAttribute("aria-current", "true");
@@ -397,7 +411,7 @@ test("fiche film : clavier, sélection et retour à la recherche au même endroi
 
 	await heading.focus();
 	await page.keyboard.press("Tab");
-	await expect(detail.getByRole("link", { name: "Télécharger" })).toBeFocused();
+	await expect(detail.getByRole("button", { name: "Télécharger" })).toBeFocused();
 	await page.keyboard.press("Tab");
 	await expect(detail.getByRole("button", { name: "Regarder en streaming" })).toBeFocused();
 	await page.keyboard.press("Tab");
@@ -460,7 +474,7 @@ test("films : flèches Haut et Bas avec la fiche fermée et ouverte", async ({ p
 	await expect(title).toBeFocused();
 	await showDetails("ArrowDown", 19);
 	const downloading = page.waitForEvent("download");
-	await detail.getByRole("link", { name: "Télécharger", exact: true }).click();
+	await detail.getByRole("button", { name: "Télécharger", exact: true }).click();
 	expect((await downloading).suggestedFilename()).toBe("Film de test 19.avi");
 	const focusAfterDownload = mobile
 		? detail.getByRole("heading", { name: "Film de test 19", exact: true })
@@ -775,7 +789,7 @@ test("fiche film : disposition, repli, nouvelle tentative et actions du panneau"
 	expect(lines.some(line => line.top >= posterBottom && line.right > posterBox.x)).toBe(true);
 
 	const downloading = page.waitForEvent("download");
-	await detail.getByRole("link", { name: "Télécharger" }).click();
+	await detail.getByRole("button", { name: "Télécharger" }).click();
 	expect((await downloading).suggestedFilename()).toBe("Film de test 22.webm");
 	const watch = detail.getByRole("button", { name: "Regarder en streaming" });
 	await watch.click();
@@ -1625,6 +1639,17 @@ test("administrateur protégé, menu et informations", async ({ page }, testInfo
 	await saveScreenshot(page, testInfo, "changelog.png");
 	await page.getByRole("button", { name: "OK", exact: true }).click();
 	await expect(page.getByText("Film de test 01", { exact: true })).toBeVisible();
+	await expect(page.locator(".movie-list-tools-bar input")).toBeFocused();
+
+	await page.getByRole("button", { name: "Menu", exact: true }).click();
+	await usersLink.click();
+	await expect(page.locator(".user-tools-bar input")).toBeVisible();
+	await page.getByRole("button", { name: "Profil", exact: true }).click();
+	await page.getByText("à propos", { exact: true }).click();
+	await expect(flash).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(flash).toBeHidden();
+	await expect(page.locator(".user-tools-bar input")).toBeFocused();
 });
 
 test("erreur API affichée et recherche réutilisable après fermeture", async ({ page }, testInfo) => {
@@ -1967,6 +1992,7 @@ test("statistiques : menu, chargement progressif et position des deux onglets", 
 	await expect(filmTable.getByRole("columnheader", { name: "Visionnages" })).toBeVisible();
 	const filmDownloadHeading = filmTable.getByRole("columnheader", { name: "Téléchargements" });
 	const filmDownloadIcon = filmDownloadHeading.getByRole("button", { name: "Téléchargements" });
+	await expect(filmDownloadIcon).toHaveCSS("border-top-width", "0px");
 	if (testInfo.project.name === "mobile") {
 		await filmDownloadIcon.tap();
 	} else {
@@ -2084,6 +2110,8 @@ test.describe("lecteur", () => {
 	test("films et compteurs accessibles sans menu administrateur", async ({ page }) => {
 		await page.goto("/#/movies");
 		const movieTotals = page.waitForResponse(response => new URL(response.url()).pathname === "/api/statistics/movies/72545");
+		await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Tout charger", exact: true })).toHaveCount(0);
 		await page.getByRole("button", { name: "Film de test 01", exact: true }).click();
 		await expect(page.getByRole("button", { name: "Menu", exact: true })).toHaveCount(0);
 		const detail = page.locator("#movie-detail");

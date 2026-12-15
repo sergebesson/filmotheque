@@ -17,7 +17,7 @@ export default {
 	provide() {
 		return {
 			movieActions: {
-				afterDownload: this.focusAfterMovieAction,
+				download: this.downloadMovie,
 				watch: this.watchMovie,
 			},
 		};
@@ -79,6 +79,16 @@ export default {
 		handleDocumentKeydown(event) {
 			if (event.defaultPrevented || event.isComposing || this.playingMovie) { return; }
 			const fromSearch = event.target === this.navigationFocus.search;
+			if (
+				fromSearch && this.compact && this.selectedMovieId &&
+				event.key === "ArrowDown" && event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey
+			) {
+				event.preventDefault();
+				if (!event.repeat) {
+					document.getElementById(`movie-actions-button-${this.selectedMovieId}`)?.click();
+				}
+				return;
+			}
 			// Sur mobile, la fermeture du clavier peut rendre le focus au document.
 			const fromUnfocusedDetail = event.target === document.body && this.detailMovie && !this.navigationFocus.searchVisible;
 			switch (event.key) {
@@ -103,11 +113,11 @@ export default {
 			const movie = this.movieListStore.state.movies.find(item => item._id === this.selectedMovieId);
 			if (!movie) { return; }
 			event.preventDefault();
-			if (event.ctrlKey) { this.downloadMovieByKey(movie); }
+			if (event.ctrlKey) { this.downloadMovie(movie); }
 			else if (event.altKey) { this.watchMovie(movie); }
 			else { this.openDetail(movie); }
 		},
-		downloadMovieByKey(movie) {
+		downloadMovie(movie) {
 			const link = document.createElement("a");
 			link.href = this.movieListStore.downloadUrl(movie._id);
 			link.download = movie.file_name;

@@ -5,6 +5,7 @@ import MovieListActions from "./movie-list-actions.vue";
 
 export default {
 	components: { MovieListActions, VOverlay },
+	inject: ["navigationFocus"],
 	props: { movie: { type: Object, required: true }, compact: Boolean, selected: Boolean, expanded: Boolean },
 	emits: ["open-detail", "move-selection"],
 	data: () => ({ actionsOpen: false }),
@@ -17,7 +18,7 @@ export default {
 			return `${size} ${unit}`;
 		},
 		focusActions() {
-			if (this.actionsOpen) { this.$refs.actions.$el.querySelector("a[download]").focus({ preventScroll: true }); }
+			if (this.actionsOpen) { this.$refs.actions.$el.querySelector("button").focus({ preventScroll: true }); }
 		},
 		openDetail() {
 			this.actionsOpen = false;
@@ -41,21 +42,22 @@ export default {
 			</button>
 			<template #append>
 				<v-overlay
-					v-if="compact" v-model="actionsOpen"
+					v-if="compact" v-model="actionsOpen" close-on-content-click
 					location-strategy="connected" location="bottom end" :offset="2" scroll-strategy="reposition"
 					:scrim="false" :transition="false" content-class="movie-list-actions-popover"
-					@after-enter="focusActions"
+					@after-enter="focusActions" @after-leave="navigationFocus.focus()"
 				>
 					<template #activator="{ props }">
 						<v-btn
-							v-bind="props" icon="more_horiz" size="44" :aria-label="`Actions pour ${movie.title}`"
+							v-bind="props" :id="`movie-actions-button-${movie._id}`" icon size="44"
+							:aria-label="`Actions pour ${movie.title}`" aria-keyshortcuts="Alt+ArrowDown"
 							:aria-expanded="actionsOpen" :aria-controls="actionsOpen ? `movie-actions-${movie._id}` : undefined"
-						/>
+						>
+							<v-icon icon="more_horiz" />
+							<v-tooltip activator="parent" :open-delay="500" open-on-focus>Actions · Alt + ↓</v-tooltip>
+						</v-btn>
 					</template>
-					<movie-list-actions
-						:id="`movie-actions-${movie._id}`" ref="actions" :movie="movie"
-						@click="actionsOpen = false" @auxclick="actionsOpen = false"
-					/>
+					<movie-list-actions :id="`movie-actions-${movie._id}`" ref="actions" :movie="movie" />
 				</v-overlay>
 				<movie-list-actions v-else :movie="movie" />
 			</template>

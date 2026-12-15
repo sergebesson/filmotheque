@@ -1,18 +1,20 @@
 <script>
 import { movieListStore } from "../../../stores/movie-list.store.js";
 export default {
-	props: {
-		tooltipDelay: { type: Number, default: 500 },
-		tooltipDirection: { type: String, default: "bottom" },
-	},
-	emits: ["load-all"],
+	inject: ["navigationFocus"],
 	data: () => ({ movieListStore }),
+	methods: {
+		loadAllMovies() {
+			this.navigationFocus.focus();
+			void this.movieListStore.getAllMovies();
+		},
+	},
 };
 </script>
 
 <template>
-	<v-btn icon aria-label="Tout charger" :disabled="movieListStore.state.loading" @click="$emit('load-all')">
+	<v-btn icon aria-label="Tout charger" :disabled="movieListStore.state.loading" @click="loadAllMovies">
 		<v-icon>download</v-icon>
-		<v-tooltip activator="parent" :open-delay="tooltipDelay" :location="tooltipDirection">tout charger</v-tooltip>
+		<v-tooltip activator="parent" :open-delay="500" location="bottom">tout charger</v-tooltip>
 	</v-btn>
 </template>

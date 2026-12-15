@@ -2,6 +2,7 @@
 import { infosStore } from "../../stores/infos.store.js";
 
 export default {
+	inject: ["navigationFocus"],
 	data: () => ({ infosStore }),
 	computed: {
 		title() { return `Filmotheque version: ${infosStore.infos.version}`; },
@@ -42,6 +43,7 @@ export default {
 		:model-value="infosStore.show"
 		scrollable max-width="650" :aria-label="title"
 		@update:model-value="!$event && infosStore.hideFlash()"
+		@after-leave="navigationFocus.focus()"
 	>
 		<v-card class="flash" :title="title">
 			<v-card-text>
