@@ -13,7 +13,7 @@ export default {
 	data: () => ({ userListStore }),
 	async created() {
 		const { users, refreshOnOpen } = this.userListStore.state;
-		if (refreshOnOpen || users.length === 0) { await this.userListStore.getUsers(); }
+		if (refreshOnOpen || users.length === 0) { await this.userListStore.loadPage(); }
 	},
 	methods: { hashUser(user) { return objectHash(user); } },
 };

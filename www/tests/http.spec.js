@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { callApiBackend } from "../common/call-api-backend.js";
-import { User } from "../modules/users/services/user.service.js";
+import { applicationService } from "../services/application.service.js";
+import { movieService } from "../services/movie.service.js";
+import { statisticsService } from "../services/statistics.service.js";
+import { User, userService } from "../services/user.service.js";
 
 let originalFetch;
 let originalDocument;
@@ -24,7 +27,7 @@ test("HTTP : corps JSON, réponses vides et statuts HEAD personnalisés", async 
 		expect(options.body).toBe(JSON.stringify(payload));
 		return new Response(JSON.stringify(payload), { headers: { "content-type": "application/json; charset=utf-8" } });
 	};
-	await expect(callApiBackend({ url: "api/users", method: "patch", params: { search: "été + &" }, data: payload }))
+	await expect(callApiBackend({ path: "users", method: "patch", params: { search: "été + &" }, data: payload }))
 		.resolves.toEqual({ status: 200, data: payload });
 	for (const status of [204, 404]) {
 		globalThis.fetch = async (url, options) => {
@@ -33,7 +36,7 @@ test("HTTP : corps JSON, réponses vides et statuts HEAD personnalisés", async 
 			return new Response(null, { status });
 		};
 		await expect(User.userExists("alice")).resolves.toBe(status === 204);
-		await expect(callApiBackend({ url: "api/users/alice", method: "head", validateStatus: code => code === 204 || code === 404 }))
+		await expect(callApiBackend({ path: "users/alice", method: "head", validateStatus: code => code === 204 || code === 404 }))
 			.resolves.toEqual({ status, data: "" });
 	}
 	globalThis.fetch = async (url, options) => {
@@ -60,6 +63,7 @@ for (const [name, segment] of [
 			name, active: true, password: "abcd", pseudo: name,
 			description: "Compte COR-02", sexe: "F", is_admin: false,
 		};
+		expect(userService.avatarUrl(name)).toBe(`/api/users/${segment}/avatar`);
 		for (const status of [204, 404]) {
 			globalThis.fetch = async (url) => {
 				expect(url.href).toBe(`http://filmotheque.test/api/users/${segment}`);
@@ -147,13 +151,71 @@ test("HTTP : erreurs JSON, HTML, JSON invalide et réseau propagées", async () 
 		["<h1>Indisponible</h1>", "text/html", 503, "<h1>Indisponible</h1>"],
 	]) {
 		globalThis.fetch = async () => new Response(body, { status, headers: { "content-type": contentType } });
-		await expect(callApiBackend({ url: "api/users" })).rejects.toMatchObject({
+		await expect(callApiBackend({ path: "users" })).rejects.toMatchObject({
 			message: `Request failed with status code ${status}`, response: { status, data },
 		});
 	}
 	globalThis.fetch = async () => new Response("{", { headers: { "content-type": "application/json" } });
-	await expect(callApiBackend({ url: "api/users" })).rejects.toBeInstanceOf(SyntaxError);
+	await expect(callApiBackend({ path: "users" })).rejects.toBeInstanceOf(SyntaxError);
 	const failure = new TypeError("Failed to fetch");
 	globalThis.fetch = async () => { throw failure; };
-	await expect(callApiBackend({ url: "api/users" })).rejects.toBe(failure);
+	await expect(callApiBackend({ path: "users" })).rejects.toBe(failure);
+});
+
+test("film : détails et statistiques indépendants, erreur TMDB transmise à la fiche", async () => {
+	const statistics = { downloads: 3, viewings: 1 };
+	const details = { title: "Film de test" };
+	const error = { code: "tmdb_timeout" };
+	let timeout = false;
+	globalThis.fetch = async (url, options) => {
+		expect(options.method).toBe("GET");
+		if (url.pathname === "/api/statistics/movies/72566") { return Response.json(statistics); }
+		expect(url.pathname).toBe("/api/movies/72566/details");
+		return timeout ? Response.json(error, { status: 504 }) : Response.json(details);
+	};
+	await expect(movieService.getDetails("72566")).resolves.toEqual(details);
+	timeout = true;
+	await expect(movieService.getDetails("72566")).rejects.toMatchObject({ response: { status: 504, data: error } });
+	await expect(statisticsService.getMovieStatistics("72566")).resolves.toEqual(statistics);
+});
+
+test("film : téléchargement, diffusion et signal de visionnage", async () => {
+	expect(movieService.downloadUrl("72566")).toBe("/api/movies/72566/download");
+	expect(movieService.streamUrl("72566")).toBe("/api/movies/72566/stream");
+	let request;
+	globalThis.fetch = async (url, options) => {
+		request = { url: url.pathname, ...options };
+		return new Response(null, { status: 204 });
+	};
+	await movieService.reportViewing("72566");
+	expect(request).toEqual({
+		url: "/api/movies/72566/viewing", method: "POST", keepalive: true,
+		headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}",
+	});
+});
+
+test("services : configuration hors API, informations et profil", async () => {
+	expect(applicationService.documentationUrl).toBe("/api");
+	expect(userService.meUrl).toBe("/api/users/me");
+	globalThis.fetch = async url => Response.json({ path: url.pathname });
+	await expect(applicationService.getConfiguration()).resolves.toEqual({ path: "/configuration" });
+	await expect(applicationService.getInfos()).resolves.toEqual({ path: "/api/infos" });
+	await expect(userService.getMe()).resolves.toEqual({ path: "/api/users/me" });
+});
+
+test("utilisateurs : export direct et import du fichier JSON sans redirection", async () => {
+	expect(userService.exportUrl).toBe("/api/users/admin/export");
+	const file = new File(["{}"], "users.json");
+	for (const replace of [false, true]) {
+		globalThis.fetch = async (url, options) => {
+			expect(url.pathname).toBe("/api/users/admin/import");
+			expect(url.search).toBe(replace ? "?mode=replace" : "");
+			expect(options.method).toBe("POST");
+			expect(options.body).toBe(file);
+			expect(options.headers["Content-Type"]).toBe("application/json");
+			expect(options.redirect).toBe("error");
+			return Response.json({ number_imported: 1 });
+		};
+		await expect(userService.importUsers(file, replace)).resolves.toEqual({ number_imported: 1 });
+	}
 });

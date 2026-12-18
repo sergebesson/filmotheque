@@ -1,4 +1,5 @@
-import { callApiBackend } from "../common/call-api-backend.js";
+// @ts-check
+import { applicationService } from "../services/application.service.js";
 import { reactive } from "vue";
 
 import { eventBus, eventName } from "../eventBus.js";
@@ -6,7 +7,7 @@ import { eventBus, eventName } from "../eventBus.js";
 const infosStore = {
 	state: reactive({
 		show: false,
-		/** @type {{number_of_movies?: number}} */
+		/** @type {Partial<import("../services/application.service.js").Infos>} */
 		infos: {},
 	}),
 
@@ -24,8 +25,7 @@ const infosStore = {
 	},
 	async loadInfos() {
 		try {
-			const { data } = await callApiBackend({ method: "get", url: "api/infos" });
-			this.state.infos = data;
+			this.state.infos = await applicationService.getInfos();
 		} catch (error) {
 			eventBus.emit(eventName.ERROR, {
 				message: "Impossible de récupérer les informations de l'api", error,

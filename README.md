@@ -472,50 +472,44 @@ Le binaire `node` vient du `PATH`. Ouvrir l'éditeur depuis un environnement Nod
 (après `nvm use`), puis redémarrer son serveur ESLint si l'éditeur était déjà lancé
 avec un autre Node. Aucune CI ni correction automatique à l'enregistrement n'est activée.
 
-Le contrôle de types **ciblé sur la recherche** se lance séparément sous Node 24 :
+Depuis la racine du dépôt, sous Node 24, lancer les contrôles TypeScript du serveur et du client avec la commande suivante.
 
-```sh copy Copy Search Typecheck
-npm run typecheck:search
+```sh
+npm run typecheck
 ```
 
+Pour vérifier un seul périmètre, utiliser `npm run typecheck:server` ou
+`npm run typecheck:client`. Depuis `www/`, `npm run typecheck` vérifie uniquement le client.
+
+Le contrôle client couvre `www/common`, `www/services`, `www/stores` et la recherche.
 Il utilise TypeScript **6.0.3** et les versions verrouillées de `vue-tsc` et
 `@types/lodash` installées par `npm run client:install`. TypeScript 7 n'est pas
 utilisé : son compilateur natif ne fournit pas l'API attendue par `vue-tsc` 3.3.14.
 Ce contrôle n'est appelé ni par `npm test`, ni par le build ou le lint, et n'active
 aucune CI. Il n'émet aucun fichier JavaScript.
 
-`www/tsconfig.search.json` énumère trois entrées : le store de films,
-`search.vue` (script et expressions du template), et
-`tests/search-contract.check.js`. Ce dernier vérifie que le vrai store satisfait
-le contrat de recherche et que son action renvoie `Promise<void>` ; ce n'est
-pas un scénario Playwright ni un module chargé par l'application. Les annotations
-restent en JavaScript/JSDoc, sans conversion TypeScript ou Composition API.
+`www/tsconfig.json` inclut les fichiers JavaScript de ces trois répertoires,
+`search.vue` (script et expressions du template) et `tests/search-contract.check.js`.
+Ce dernier vérifie que le store des films respecte le contrat de recherche et que
+son action renvoie `Promise<void>`. Il ne s’exécute ni dans Playwright ni dans
+l’application. Pour consulter la liste des fichiers chargés, y compris les
+déclarations des dépendances, utiliser la commande suivante.
 
-Les imports HTTP, bus d'événements, configuration et infos sont chargés pour
-leurs types/signatures, **sans contrôle de leurs corps**. L'inventaire observé
-est de sept sources et 88 déclarations, pas de 95 fichiers applicatifs vérifiés.
-Pour voir le graphe effectivement chargé après une évolution :
-
-```sh copy Copy Search Typecheck Graph
-npm --prefix www run typecheck:search -- --listFilesOnly
+```sh copy Copy Client Typecheck Graph
+npm --prefix www run typecheck -- --listFilesOnly
 ```
 
-Le périmètre est activé par `@ts-check` avec `checkJs: false` ; `strict: true`
-et `noImplicitAny: true` sont activés, et `skipLibCheck: true` ne revalide pas les
-déclarations des dépendances. Des types `any` restent possibles, notamment sur
-les paramètres de watchers et les réponses JSON. Le contexte `this` local déclaré
-en JSDoc doit rester cohérent avec le composant ; il ne vérifie pas son cycle de vie.
-Les paramètres HTTP de la recherche déclarent `search` facultatif ; seule la forme
-`{number_of_movies?: number}` des informations utilisées par le store films est
-précisée, pour conserver leur état initial vide. Ce n'est pas une validation du JSON.
-Les clés textuelles des watchers, les props des composants globaux (dont Spinner),
-le câblage de la toolbar, Vuetify et les autres consommateurs ne sont pas couverts.
-Ce garde-fou ne valide ni les réponses réseau, ni le succès HTTP, ni la concurrence.
-Les tests de comportement restent nécessaires.
+Les fichiers JavaScript contrôlés commencent par `// @ts-check` et utilisent
+JSDoc. Ajouter cette directive aux nouveaux fichiers des trois répertoires.
+Avec `checkJs: false`, les autres fichiers JavaScript importés sans directive
+fournissent leurs signatures sans contrôle de leur corps. Le mode strict et
+`noImplicitAny` sont activés. `skipLibCheck` exclut la vérification des déclarations
+des dépendances.
 
-Cette configuration dédiée est choisie par la commande avec `--project` ; elle
-n'est pas automatiquement sélectionnée par VS Code comme un `jsconfig.json` ou
-`tsconfig.json`. L'alignement du projet actif de l'éditeur n'est pas configuré ici.
+Le transport expose le corps des réponses sous le type `unknown`. Les services
+décrivent les données attendues d’après les schémas OpenAPI du serveur.
+Ces annotations ne valident pas le JSON reçu à l’exécution. Le contrôle ne couvre
+pas les autres composants Vue, les clés textuelles des watchers ni la concurrence.
 
 `npm test` compile le client, lance les tests serveur LMDB, puis les suites
 Playwright ordinaires, catalogue vide et transfert des utilisateurs, successivement.
@@ -600,7 +594,7 @@ est neutralisé dans les parcours ordinaires par `last_version = '999.0.0'` ; de
 scénarios dédiés vérifient sa politique de versions major/minor, l’exclusion des
 patchs, sa persistance et son ouverture manuelle. La priorité de requêtes réordonnées
 n'est pas garantie par cette suite. Hors du contrat de recherche contrôlé séparément par
-`typecheck:search`, les commentaires de contrats ne sont pas vérifiés par un outil
+`typecheck:client`, les commentaires de contrats ne sont pas vérifiés par un outil
 de typage.
 
 La compilation et les résultats des tests ne sont pas versionnés. Après une

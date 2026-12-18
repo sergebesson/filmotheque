@@ -1,6 +1,8 @@
 <script>
-import { callApiBackend } from "../../../common/call-api-backend.js";
+import { eventBus, eventName } from "../../../eventBus.js";
+import { statisticsService } from "../../../services/statistics.service.js";
 import { movieListStore } from "../../../stores/movie-list.store.js";
+import { movieService } from "../../../services/movie.service.js";
 import { counters, formatCount } from "../../statistics/counters.js";
 import MovieListActions from "./movie-list-actions.vue";
 
@@ -42,13 +44,13 @@ function comparableTitle(title) {
 export default {
 	components: { MovieListActions },
 	inject: ["navigationFocus"],
-	props: { movie: { type: Object, required: true } },
-	emits: ["close", "swipe"],
 	data: () => ({
+		movieListStore,
 		details: null, errorCode: null, posterFailed: false, certificationHelpOpen: false, trailerOpen: false,
-		swipeStart: null, statistics: null, counters,
+		swipeStart: null, statistics: null, counters, closed: false,
 	}),
 	computed: {
+		movie() { return movieListStore.state.selectedMovie; },
 		title() { return this.details?.title || this.movie.title; },
 		originalTitle() {
 			const original = this.details?.original_title;
@@ -100,8 +102,9 @@ export default {
 				case null: return "Chargement des informations TMDB…";
 				case "tmdb_not_configured": return "L’accès à TMDB n’est pas configuré.";
 				case "tmdb_movie_not_found": return "Ce film est introuvable sur TMDB.";
-				case "movie_not_found": return "Ce film est introuvable dans le catalogue.";
-				default: return "Les informations TMDB sont temporairement indisponibles.";
+				case "tmdb_request_failed":
+				case "tmdb_timeout": return "Les informations TMDB sont temporairement indisponibles.";
+				default: return null;
 			}
 		},
 		canRetry() { return ["tmdb_request_failed", "tmdb_timeout"].includes(this.errorCode); },
@@ -111,18 +114,19 @@ export default {
 		void this.loadStatistics();
 	},
 	mounted() { this.navigationFocus.detail = this.$refs.title; },
-	beforeUnmount() { this.navigationFocus.detail = null; },
+	beforeUnmount() {
+		this.closed = true;
+		this.navigationFocus.detail = null;
+	},
 	methods: {
 		formatCount,
-		focusTitle() { this.$refs.title.focus({ preventScroll: true }); },
 		closeCertificationHelpByKey(event) {
 			if (!this.certificationHelpOpen) { return; }
 			event.stopPropagation();
 			this.certificationHelpOpen = false;
 		},
 		startSwipe(event) {
-			this.swipeStart = event.touches.length === 1 && window.matchMedia("(max-width: 600px)").matches
-				? event.touches[0] : null;
+			this.swipeStart = event.touches.length === 1 ? event.touches[0] : null;
 		},
 		endSwipe(event) {
 			const start = this.swipeStart;
@@ -134,28 +138,34 @@ export default {
 			const dy = end.clientY - start.clientY;
 			if (Math.abs(dx) < 50 || Math.abs(dx) < 1.5 * Math.abs(dy)) { return; }
 			if (event.cancelable) { event.preventDefault(); }
-			this.$emit("swipe", dx < 0 ? 1 : -1);
+			if (dx < 0) { movieListStore.nextSelectedMovie(); }
+			else { movieListStore.prevSelectedMovie(); }
 		},
 		async loadDetails() {
 			this.errorCode = null;
 			this.posterFailed = false;
 			try {
-				const { data } = await callApiBackend({ url: movieListStore.detailsUrl(this.movie._id) });
-				this.details = data;
+				this.details = await movieService.getDetails(this.movie._id);
 			} catch (error) {
-				this.errorCode = error.response?.data?.code ?? "tmdb_request_failed";
+				if (this.closed) { return; }
+				this.errorCode = error.response?.data?.code ?? "unknown";
+				if (this.notice) { return; }
+				const message = this.errorCode === "movie_not_found"
+					? "Ce film est introuvable dans le catalogue."
+					: "Impossible de récupérer les informations du film";
+				eventBus.emit(eventName.ERROR, { message, error });
 			}
 		},
 		async loadStatistics() {
 			try {
-				const { data } = await callApiBackend({ url: `/api/statistics/movies/${this.movie._id}` });
-				this.statistics = data;
-			} catch {
-				this.statistics = null;
+				this.statistics = await statisticsService.getMovieStatistics(this.movie._id);
+			} catch (error) {
+				if (this.closed) { return; }
+				eventBus.emit(eventName.ERROR, { message: "Impossible de récupérer les statistiques du film", error });
 			}
 		},
 		retry() {
-			this.focusTitle();
+			this.navigationFocus.focus();
 			void this.loadDetails();
 		},
 	},
@@ -172,7 +182,7 @@ export default {
 				<h2 id="movie-detail-title" ref="title" tabindex="-1">{{ title }}</h2>
 				<div class="movie-detail-controls">
 					<movie-list-actions :movie="movie" media-only />
-					<v-btn icon size="44" aria-label="Fermer la fiche" @click="$emit('close')">
+					<v-btn icon size="44" aria-label="Fermer la fiche" @click="movieListStore.closeDetail()">
 						<v-icon icon="close" />
 						<v-tooltip activator="parent" :open-delay="500">Fermer la fiche</v-tooltip>
 					</v-btn>
@@ -281,7 +291,7 @@ export default {
 				<p class="movie-detail-source">Informations cinéma · TMDB</p>
 			</template>
 			<template v-else>
-				<p class="movie-detail-notice" role="status">{{ notice }}</p>
+				<p v-if="notice" class="movie-detail-notice" role="status">{{ notice }}</p>
 				<v-btn v-if="canRetry" height="44" @click="retry">Réessayer</v-btn>
 				<p v-if="errorCode" class="movie-detail-file">{{ movie.file_name }}</p>
 			</template>
@@ -297,6 +307,7 @@ export default {
 	min-height: 0;
 	margin: 5px 5px 0;
 	overflow-y: auto;
+	touch-action: pan-y pinch-zoom;
 	border: 1px solid var(--movie-detail-border);
 	border-radius: 8px 8px 0 0;
 	box-shadow: 0 2px 6px #3e271414;
@@ -505,7 +516,7 @@ button.movie-detail-poster { cursor: pointer; }
 .movie-detail-notice { padding: 10px 12px; border: 1px solid var(--movie-detail-border); border-radius: 6px; background: var(--movie-detail-wash); }
 .movie-detail-source, .movie-detail-file { margin-top: 14px; color: #62554d; font-size: .8rem; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
-	.movie-detail { margin: 0; border: 0; border-radius: 0; box-shadow: none; touch-action: pan-y pinch-zoom; }
+	.movie-detail { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 	.movie-detail-header { position: sticky; top: 0; z-index: 1; background: rgb(var(--v-theme-surface)); }
 }
 </style>

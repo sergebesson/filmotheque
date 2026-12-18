@@ -1,16 +1,18 @@
 <script>
+import { applicationService } from "../../services/application.service.js";
+import { userService } from "../../services/user.service.js";
 import { eventBus, eventName } from "../../eventBus.js";
 import { infosStore } from "../../stores/infos.store.js";
 import { meStore } from "../../stores/me.store.js";
 
 export default {
-	data: () => ({ meStore }),
+	data: () => ({ meStore, documentationUrl: applicationService.documentationUrl }),
 	async created() {
 		// Le dialogue d’erreur est monté ici, même si la garde a déjà chargé le profil.
 		const result = await meStore.ensureLoaded();
 		if (result?.error) {
 			eventBus.emit(eventName.ERROR, {
-				message: "Impossible de récupérer les informations de l'api (/api/users/me)", error: result.error,
+				message: `Impossible de récupérer les informations de l'api (${userService.meUrl})`, error: result.error,
 			});
 		}
 	},
@@ -35,7 +37,7 @@ export default {
 			<v-list>
 				<v-list-item prepend-icon="exit_to_app" title="déconnexion" @click="logout" />
 				<v-divider />
-				<v-list-item prepend-icon="api" href="/api" target="_blank" title="api" />
+				<v-list-item prepend-icon="api" :href="documentationUrl" target="_blank" title="api" />
 				<v-list-item prepend-icon="info" title="à propos" @click="aPropos" />
 			</v-list>
 		</v-menu>

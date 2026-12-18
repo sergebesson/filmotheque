@@ -6,7 +6,7 @@ import { VSelect, VSwitch } from "vuetify/components";
 import FieldVuelidate from "../../common/field-vuelidate/field-vuelidate.vue";
 import { counters, formatCount } from "../../statistics/counters.js";
 import { oneOf } from "../../../common/vuelidate-validator.js";
-import { User } from "../services/user.service.js";
+import { User } from "../../../services/user.service.js";
 import { eventBus, eventName } from "../../../eventBus.js";
 
 const debounceTimeCreateName = 1000;

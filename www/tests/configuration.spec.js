@@ -15,15 +15,15 @@ test("configuration : taille de page des listes importées avant et après son c
 	try {
 		const { movieListStore: earlyMovies } = await import("../stores/movie-list.store.js?early");
 		const { userListStore: earlyUsers } = await import("../stores/user-list.store.js?early");
-		expect([earlyMovies.configuration.pageSize, earlyUsers.configuration.pageSize]).toEqual([30, 30]);
+		expect([earlyMovies.pageSize, earlyUsers.pageSize]).toEqual([30, 30]);
 		await configurationStore.load();
 		const { movieListStore: lateMovies } = await import("../stores/movie-list.store.js?late");
 		const { userListStore: lateUsers } = await import("../stores/user-list.store.js?late");
 		for (const store of [earlyMovies, earlyUsers, lateMovies, lateUsers]) {
-			expect(store.configuration.pageSize).toBe(7);
+			expect(store.pageSize).toBe(7);
 		}
 		await Promise.all([
-			earlyMovies.getMovies(), earlyUsers.getUsers(), lateMovies.getMovies(), lateUsers.getUsers(),
+			earlyMovies.loadPage(), earlyUsers.loadPage(), lateMovies.loadPage(), lateUsers.loadPage(),
 		]);
 		expect(requests.filter(url => url.pathname.startsWith("/api/"))
 			.map(url => [url.pathname, url.searchParams.get("page_size")]).sort()).toEqual([
