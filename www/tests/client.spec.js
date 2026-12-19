@@ -1644,6 +1644,33 @@ for (const name of ["cor02-nom", "cor02-Élodie Dupont", "cor02-nom#suffixe", "c
 	});
 }
 
+test("utilisateurs : confirmer l'abandon avant la validation du nom", async ({ page }) => {
+	await page.goto("/#/users/create");
+	const name = page.getByLabel("Nom *", { exact: true });
+	const close = page.getByRole("button", { name: "Fermer", exact: true });
+	await expect(name).toBeVisible();
+	await page.clock.install();
+	await page.clock.pauseAt(new Date(Date.now() + 100));
+	await name.fill("nom-en-attente");
+	async function closeBeforeValidation() {
+		await close.click();
+		// Laisser passer le setTimeout de la garde Vuetify sans atteindre les 1 000 ms de validation du nom.
+		await page.clock.runFor(10);
+	}
+	await Promise.all([
+		page.waitForEvent("dialog", { timeout: 5000 }).then(dialog => dialog.dismiss()),
+		closeBeforeValidation(),
+	]);
+	await expect(page).toHaveURL(/\/users\/create$/);
+	await expect(name).toHaveValue("nom-en-attente");
+	await Promise.all([
+		page.waitForEvent("dialog", { timeout: 5000 }).then(dialog => dialog.accept()),
+		closeBeforeValidation(),
+	]);
+	await expect(page).toHaveURL(/\/users\/list$/);
+	await page.clock.resume();
+});
+
 test("utilisateurs : délai du nom, validation en attente et pseudo facultatif", async ({ page }) => {
 	await page.goto("/#/users/create");
 	await expect(page.getByLabel("Nom *", { exact: true })).toBeVisible();
