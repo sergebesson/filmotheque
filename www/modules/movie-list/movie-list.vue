@@ -141,7 +141,9 @@ export default {
 <template>
 	<div class="movie-list" :class="{ 'has-detail': detailOpened }" @click="focusAfterContentClick">
 		<div ref="listPanel" class="movie-list-panel">
-			<div v-if="movieListStore.state.movies.length === 0 && !movieListStore.state.loading" class="empty">Aucun film</div>
+			<div v-if="movieListStore.state.movies.length === 0 && !movieListStore.state.loading" class="empty">
+				{{ movieListStore.state.failed ? "Liste indisponible" : "Aucun film" }}
+			</div>
 			<infinite-list v-else :store-list="movieListStore">
 				<div v-for="(groupMovies, dateAdded) in moviesByGroup" :key="dateAdded" class="infinite-list-transition-item">
 					<div class="list-subheader">{{ dateAddedFilter(dateAdded) }}</div>

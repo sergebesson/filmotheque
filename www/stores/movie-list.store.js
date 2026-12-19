@@ -38,6 +38,9 @@ class MovieListStore extends AbstractListStore {
 		else { this.state.movies = this.state.movies.concat(data.movies); }
 	}
 
+	/** @override */
+	clearList() { this.replaceMovies([]); }
+
 	/** @param {Movie | null} movie */
 	selectMovie(movie) {
 		this.state.selectedMovie = movie;
@@ -95,7 +98,6 @@ class MovieListStore extends AbstractListStore {
 		this.state.movies = [];
 		this.state.search = "";
 		await this.loadPage(1, Math.max(1, infosStore.state.infos.number_of_movies ?? 0));
-		if (this.state.failed) { this.selectMovie(null); }
 	}
 }
 

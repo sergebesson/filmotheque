@@ -1287,6 +1287,23 @@ for (const list of [
 	{ route: "/movies", api: "movies", first: "Film de test 01", empty: "Aucun film", link: "liste des films", otherLink: "gestion des utilisateurs", otherFirst: "alice" },
 	{ route: "/users/list", api: "users", first: "alice", empty: "Aucun utilisateur", link: "gestion des utilisateurs", otherLink: "liste des films", otherFirst: "Film de test 01" },
 ]) {
+	test(`${list.api} : recherche en erreur puis reprise`, async ({ page }) => {
+		await page.goto(`/#${list.route}`);
+		const first = page.getByRole("listitem").getByText(list.first, { exact: true });
+		await expect(first).toBeVisible();
+		const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
+		await page.route(url => url.pathname === `/api/${list.api}` && url.searchParams.get("search") === "indisponible",
+			route => route.fulfill({ status: 503 }));
+		await search.fill("indisponible");
+		await page.getByRole("dialog", { name: "ERREUR", exact: true }).getByRole("button", { name: "OK" }).click();
+		await expect(search).toHaveValue("indisponible");
+		await expect(first).toHaveCount(0);
+		await expect(page.getByText("Liste indisponible", { exact: true })).toBeVisible();
+		await search.fill(list.first);
+		await expect(first).toBeVisible();
+		await expect(page.getByText("Liste indisponible", { exact: true })).toHaveCount(0);
+	});
+
 	test(`${list.api} : effacer la recherche avec Maj + Retour arrière`, async ({ page }) => {
 		await page.goto(`/#${list.route}`);
 		const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });

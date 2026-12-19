@@ -52,12 +52,17 @@ export class AbstractListStore {
 		throw new Error("applyPage doit être implémentée");
 	}
 
+	/** @abstract */
+	clearList() {
+		throw new Error("clearList doit être implémentée");
+	}
+
 	get pageSize() {
 		return configurationStore.getValue("pageSize", 30);
 	}
 
 	get fullList() {
-		return !this.state.loading && this.state.page >= this.state.totalPages;
+		return !this.state.loading && !this.state.failed && this.state.page >= this.state.totalPages;
 	}
 
 	get canLoadNextPage() {
@@ -92,6 +97,11 @@ export class AbstractListStore {
 		} catch (error) {
 			if (search !== this.state.search) { return; }
 			this.state.failed = true;
+			if (page === 1) {
+				this.clearList();
+				this.state.page = 1;
+				this.state.totalPages = 1;
+			}
 			eventBus.emit(eventName.ERROR, { message: this.errorMessage, error });
 		} finally {
 			if (search === this.state.search) { this.state.loading = false; }

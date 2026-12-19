@@ -42,10 +42,7 @@ class StatisticsListStore extends AbstractListStore {
 	 * @param {StatisticsPage<K>} data
 	 */
 	applyPage(data) {
-		if (data.page === 1) {
-			this.ids.clear();
-			this.state.rows = [];
-		}
+		if (data.page === 1) { this.clearList(); }
 		for (const entry of data[this.collection]) {
 			const id = entry[this.idKey];
 			// Le classement peut bouger entre deux requêtes. Éviter les lignes en double.
@@ -53,6 +50,12 @@ class StatisticsListStore extends AbstractListStore {
 			this.ids.add(id);
 			this.state.rows.push(entry);
 		}
+	}
+
+	/** @override */
+	clearList() {
+		this.ids.clear();
+		this.state.rows = [];
 	}
 }
 

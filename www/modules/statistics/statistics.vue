@@ -78,7 +78,10 @@ export default {
 					<td>{{ formatCount(row.total) }}</td>
 				</tr>
 				<template #footer>
-					<p v-if="lists[item.id].state.totalPages === 0" class="statistics-status" role="status">{{ item.empty }}</p>
+					<p v-if="lists[item.id].state.failed && !lists[item.id].state.rows.length" class="statistics-status" role="status">
+						Liste indisponible
+					</p>
+					<p v-else-if="lists[item.id].state.totalPages === 0" class="statistics-status" role="status">{{ item.empty }}</p>
 				</template>
 			</infinite-list>
 		</section>

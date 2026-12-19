@@ -46,6 +46,9 @@ class UserListStore extends AbstractListStore {
 		}
 	}
 
+	/** @override */
+	clearList() { this.state.users = []; }
+
 	invalidate() { this.state.refreshOnOpen = true; }
 
 	/**

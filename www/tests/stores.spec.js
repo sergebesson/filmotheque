@@ -52,6 +52,46 @@ for (const [store, field, first, second] of [
 		}
 	});
 
+	test(`${field} : seule une erreur de première page efface les résultats`, async () => {
+		const originalState = { ...store.state };
+		const originalFetch = globalThis.fetch;
+		const originalDocument = globalThis.document;
+		globalThis.document = { baseURI: "http://filmotheque.test/" };
+		globalThis.fetch = async () => Response.json({ page: 1, total_pages: 3, [field]: [first] });
+		try {
+			await store.setSearch("A");
+			if (field === "movies") { store.openDetail(); }
+			globalThis.fetch = async () => new Response(null, { status: 503 });
+			await store.nextPage();
+			expect(store.state.failed).toBe(true);
+			expect(store.state[field]).toEqual([first]);
+			expect(store.state.totalPages).toBe(3);
+			if (field === "movies") { expect(store.state.detailOpened).toBe(true); }
+
+			const search = store.setSearch("B");
+			expect(store.state[field]).toEqual([first]);
+			await search;
+			expect(store.state).toMatchObject({
+				search: "B", failed: true, loading: false, page: 1, totalPages: 1, [field]: [],
+			});
+			expect(store.canLoadNextPage).toBe(false);
+			if (field === "movies") {
+				expect(store.state.selectedMovie).toBeNull();
+				expect(store.state.detailOpened).toBe(false);
+			}
+
+			globalThis.fetch = async () => Response.json({ page: 1, total_pages: 1, [field]: [second] });
+			await store.setSearch("C");
+			expect(store.state.failed).toBe(false);
+			expect(store.state[field]).toEqual([second]);
+		} finally {
+			Object.assign(store.state, originalState);
+			globalThis.fetch = originalFetch;
+			if (originalDocument === undefined) { delete globalThis.document; }
+			else { globalThis.document = originalDocument; }
+		}
+	});
+
 	test(`${field} : recherche attendable, pagination et erreur consommée`, async () => {
 		const originalFetch = globalThis.fetch;
 		const originalDocument = globalThis.document;
@@ -311,6 +351,11 @@ test("statistiques : dédoublonnage des pages et remplacement au rechargement", 
 		expect(store.state.rows).toEqual([{ name: "alice" }, { name: "bruno" }]);
 		await store.loadPage();
 		expect(store.state.rows).toEqual([{ name: "alice" }]);
+		globalThis.fetch = async () => new Response(null, { status: 503 });
+		await store.loadPage();
+		expect(store.state.failed).toBe(true);
+		expect(store.state.rows).toEqual([]);
+		expect(store.ids.size).toBe(0);
 	} finally {
 		globalThis.fetch = originalFetch;
 		if (originalDocument === undefined) { delete globalThis.document; }
