@@ -21,8 +21,8 @@ export default {
 			flush: "post",
 			handler(loading) {
 				// Une recherche peut remplacer la page 1 sans changer la pagination.
-				const { page, search } = this.storeList.state;
-				if (!loading && page === 1 && search !== undefined) { this.$el.scrollTop = 0; }
+				const { page, failed } = this.storeList.state;
+				if (!loading && !failed && page === 1) { this.$el.scrollTop = 0; }
 			},
 		},
 		"storeList.canLoadNextPage": {
