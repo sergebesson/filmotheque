@@ -1,10 +1,28 @@
 # Filmotheque
 
-## Nouvelle version 2.2.0
+## Nouvelle version 2.3.0
 
-Filmothèque compte les téléchargements terminés et les démarrages de lecture en streaming. Les statistiques enregistrées sont des totaux par film et par compte.
+**Cliquez sur le titre d’un film pour ouvrir sa fiche.** Vous y retrouverez l’affiche, le synopsis, la durée et la note moyenne du film, selon les informations disponibles sur TMDB. Si une bande-annonce en français est proposée, cliquez sur l’affiche pour la regarder.
 
-L’administrateur peut consulter ces totaux dans **Statistiques**, depuis le menu principal, et retrouver les compteurs d’un compte dans sa fiche sous **Gestion des utilisateurs**.
+### Raccourcis clavier
+
+Depuis la liste ou la fiche, vous pouvez agir directement sur le film sélectionné, même lorsque le curseur est dans la zone de recherche.
+
+* **Ctrl + Entrée** pour télécharger le film sélectionné.
+* **Alt + Entrée** pour le regarder en streaming.
+* **↑** et **↓** pour sélectionner le film précédent ou suivant sans fermer la fiche.
+* **Entrée** pour ouvrir la fiche du film sélectionné depuis la recherche. Si vous avez utilisé Tabulation pour atteindre un titre, Entrée ouvre la fiche de ce titre.
+* **Échap** pour fermer la fiche.
+* **Maj + Retour arrière** pour effacer la saisie dans la zone de recherche.
+* **Alt + ↓** pour ouvrir le menu **⋯** du film sélectionné depuis la recherche en mode compact.
+
+### Navigation sur mobile
+
+Balayez la fiche vers la gauche pour voir le film suivant ou vers la droite pour revenir au précédent.
+
+### Statistiques du film
+
+La fiche affiche aussi le nombre de téléchargements et de visionnages du film. Pour qu’un visionnage soit compté, il faut désormais avoir regardé **au moins 20 % du film**.
 
 Voir le [Changelog](#Changelog) pour le détail des changements.
 
@@ -21,27 +39,26 @@ La liste des films est triée par ordre d'ajout des films.
 
 Fonctionnalités en place :
 
+* Développement adaptatif du site web ([responsive web design](https://fr.wikipedia.org/wiki/Site_web_adaptatif))
 * Recherche dans la liste des films
+* Fiches des films avec les informations de [TMDB](https://www.themoviedb.org/) et les bandes-annonces en français disponibles
 * Mise en place d'un certificat signé et gratuit
+* Gestion de compte utilisateur (ajout / modification / suppression) (que pour moi)
+* Mise en place d'une API documentée.
 
 Les fonctionnalités qui seront développées sont :
 
-* Développement adaptatif du site web ([responsive web design](https://fr.wikipedia.org/wiki/Site_web_adaptatif))
-* Gestion de compte utilisateur (ajout / modification / suppression) (que pour moi)
 * Liste des films affichable au format `vignettes`
 * Trier la liste par le titre du film
 * Trier la liste par la date de sortie du film
-* Fiche du film avec les infos de [themoviedb](https://www.themoviedb.org/)
 * Commenter un film
 * Noter sur 10 un film
-* Visualisation de la bande annonce d'un film
 * Gestion du compte utilisateur :
   * déconnexion
   * Changement du mot de passe
   * Changement du pseudo
   * Statistique de téléchargement
   * Avatar
-* Mise en place d'une API documentée.
 
 Si vous avez d'autres idées d'évolution, n'hésitez pas à m'en faire part.
 
@@ -50,6 +67,15 @@ Si vous avez d'autres idées d'évolution, n'hésitez pas à m'en faire part.
 Pour ceux que ça intéresse les sources sont sur [github](https://github.com/sergebesson/filmotheque)
 
 ## Changelog <a id="Changelog"></a>
+
+### 2.3.0
+
+* Fiche détaillée avec les informations TMDB, la bande-annonce en français lorsqu’elle est disponible et les compteurs de téléchargements et de visionnages accessibles à tous.
+* Navigation entre les films avec les flèches **↑** et **↓** ou par balayage sur mobile. Depuis la recherche, **Entrée** ouvre la fiche du film sélectionné. **Échap** ferme la fiche.
+* **Ctrl + Entrée** télécharge le film sélectionné et **Alt + Entrée** lance sa lecture en streaming.
+* Dans la recherche, **Maj + Retour arrière** efface la saisie et **Alt + ↓** ouvre le menu **⋯** du film sélectionné en mode compact.
+* Le lecteur signale un visionnage après avoir lu au moins 20 % du film et affiché au moins une image. Les passages sautés sont exclus et les passages relus ne comptent qu’une fois.
+* Les boutons AlloCiné et IMDb sont désactivés lorsque le film n’a pas d’identifiant sur le site concerné.
 
 ### 2.2.0
 
