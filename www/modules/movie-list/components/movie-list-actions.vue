@@ -1,19 +1,19 @@
 <script>
 const sites = [
 	{
-		id: "themoviedb",
+		id: "themoviedb", idKey: "themoviedb_id",
 		label: "TMDB",
-		url: movie => `https://www.themoviedb.org/movie/${movie.themoviedb_id}?language=fr`,
+		url: id => `https://www.themoviedb.org/movie/${id}?language=fr`,
 	},
 	{
-		id: "allocine",
+		id: "allocine", idKey: "allocine_id",
 		label: "AlloCiné",
-		url: movie => `http://www.allocine.fr/film/fichefilm_gen_cfilm=${movie.allocine_id}.html`,
+		url: id => `https://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`,
 	},
 	{
-		id: "imdb",
+		id: "imdb", idKey: "imdb_id",
 		label: "IMDb",
-		url: movie => `https://www.imdb.com/title/${movie.imdb_id}`,
+		url: id => `https://www.imdb.com/title/${id}`,
 	},
 ];
 
@@ -23,7 +23,8 @@ export default {
 	data: () => ({ sites }),
 	methods: {
 		open(site, target = site.id) {
-			window.open(site.url(this.movie), target);
+			const id = this.movie[site.idKey];
+			if (id) { window.open(site.url(id), target); }
 		},
 	},
 };
@@ -47,7 +48,7 @@ export default {
 			<span class="movie-list-actions-separator" role="separator" aria-orientation="vertical" />
 			<v-btn
 				v-for="site in sites" :key="site.id" icon :class="site.id" :aria-label="site.label"
-				@click="open(site)" @auxclick.prevent="open(site, '_blank')"
+				:disabled="!movie[site.idKey]" @click="open(site)" @auxclick.prevent="open(site, '_blank')"
 			>
 				<v-tooltip activator="parent" :open-delay="500">{{ site.label }}</v-tooltip>
 			</v-btn>

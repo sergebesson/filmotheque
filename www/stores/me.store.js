@@ -1,11 +1,14 @@
-import { callApiBackend } from "../common/call-api-backend.js";
+// @ts-check
+import { userService } from "../services/user.service.js";
 import { reactive } from "vue";
 
 // Une seule lecture par démarrage, partagée entre la garde et Profile.
+/** @type {Promise<void | {error: unknown}> | undefined} */
 let profileRequest;
 
 const meStore = {
 	state: reactive({
+		/** @type {Partial<import("../services/user.service.js").Profile>} */
 		me: {},
 	}),
 
@@ -16,8 +19,8 @@ const meStore = {
 		return this.state.me.is_admin;
 	},
 	ensureLoaded() {
-		profileRequest ??= callApiBackend({ url: "/api/users/me" })
-			.then(({ data }) => { this.state.me = data; })
+		profileRequest ??= userService.getMe()
+			.then(data => { this.state.me = data; })
 			.catch(error => ({ error }));
 		return profileRequest;
 	},

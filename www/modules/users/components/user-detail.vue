@@ -6,7 +6,7 @@ import { VSelect, VSwitch } from "vuetify/components";
 import FieldVuelidate from "../../common/field-vuelidate/field-vuelidate.vue";
 import { counters, formatCount } from "../../statistics/counters.js";
 import { oneOf } from "../../../common/vuelidate-validator.js";
-import { User } from "../services/user.service.js";
+import { User } from "../../../services/user.service.js";
 import { eventBus, eventName } from "../../../eventBus.js";
 
 const debounceTimeCreateName = 1000;
@@ -30,6 +30,9 @@ export default {
 		sending: false, activateDeletionConfirmation: false, counters,
 	}),
 	computed: {
+		dirty() {
+			return this.v$.$anyDirty || (this.createMode && this.createName !== this.user.name);
+		},
 		validCreateName() {
 			return !this.createMode || (!this.v$.user.name.$pending && this.createName === this.v$.user.name.$model);
 		},
@@ -75,7 +78,7 @@ export default {
 		return { user };
 	},
 	watch: {
-		"v$.$anyDirty"(dirty) { this.$emit("dirty", dirty); },
+		dirty(value) { this.$emit("dirty", value); },
 	},
 	async created() {
 		this.inputName = debounce(() => { this.v$.user.name.$model = this.createName; }, debounceTimeCreateName);

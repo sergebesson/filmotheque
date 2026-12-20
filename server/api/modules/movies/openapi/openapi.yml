@@ -133,10 +133,14 @@ paths:
       - $ref: "parameters.yml#/movie_id"
     post:
       tags: [ movies ]
-      summary: Signale le premier démarrage effectif du lecteur
+      summary: Signale un visionnage du film
       description: >-
-        Le film et le compte authentifié déterminent la fenêtre de déduplication,
-        calculée depuis le dernier visionnage compté pour cette paire.
+        À chaque ouverture, le lecteur Filmothèque envoie un seul signal dès
+        qu’il a lu au moins 20 % de la durée du film et affiché au moins une image.
+        Il exclut les passages sautés et ne compte qu’une fois les passages relus.
+        Pour un même film et un même compte authentifié, le serveur ignore les
+        nouveaux signaux pendant la fenêtre de déduplication qui commence
+        au dernier visionnage comptabilisé.
       requestBody:
         required: true
         content:

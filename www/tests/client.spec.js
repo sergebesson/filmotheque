@@ -182,9 +182,30 @@ test("films : pagination, recherche et chargement complet", async ({ page }, tes
 	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toHaveValue("");
 });
 
+test("films : une recherche et son effacement remontent en haut de la liste", async ({ page }) => {
+	await page.setViewportSize({ ...page.viewportSize(), height: 200 });
+	await page.goto("/#/movies");
+	const list = page.locator(".movie-list .infinite-list");
+	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
+	const scrollTop = () => list.evaluate(element => element.scrollTop);
+	await expect(list.getByText("Film de test 02", { exact: true })).toBeVisible();
+	for (const [query, result] of [["Film de test 1", "Film de test 10"], ["", "Film de test 02"]]) {
+		// Garder assez de place sous la zone visible pour ne pas déclencher la pagination.
+		await list.evaluate(element => { element.scrollTop = 25; });
+		expect(await scrollTop()).toBeGreaterThan(0);
+		await search.fill(query);
+		await expect(list.getByText(result, { exact: true })).toBeVisible();
+		await expect.poll(scrollTop).toBe(0);
+	}
+});
+
 async function expectShortcutTooltip(action, text) {
-	const page = action.page();
 	await action.focus();
+	await expectTooltip(action, text);
+}
+
+async function expectTooltip(action, text) {
+	const page = action.page();
 	await expect(action).toHaveAttribute("aria-describedby", /\S+/);
 	const id = await action.getAttribute("aria-describedby");
 	const tooltip = page.getByRole("tooltip").and(page.locator(`[id="${id}"]`));
@@ -223,6 +244,38 @@ test("films : raccourcis de téléchargement et de visionnage", async ({ page },
 	await expect(navigationFocus).toBeFocused();
 	await page.keyboard.press("Alt+Enter");
 	await expect(player).toBeVisible();
+});
+
+test("films : liens externes désactivés sans identifiant", async ({ page }, testInfo) => {
+	await page.route("**/api/movies?*", async route => {
+		const response = await route.fetch();
+		const body = await response.json();
+		for (const movie of body.movies) {
+			if (["72545", "72547"].includes(movie._id)) { delete movie.allocine_id; }
+			if (["72546", "72547"].includes(movie._id)) { delete movie.imdb_id; }
+		}
+		await route.fulfill({ response, json: body });
+	});
+	await page.goto("/#/movies");
+	await page.evaluate(() => {
+		window.open = () => { throw new Error("Ouverture inattendue d’un lien externe"); };
+	});
+	const mobile = testInfo.project.name === "mobile";
+	for (const [number, allocine, imdb] of [["01", false, true], ["02", true, false], ["03", false, false]]) {
+		const name = `Actions pour Film de test ${number}`;
+		if (mobile) { await page.getByRole("button", { name, exact: true }).tap(); }
+		const actions = page.getByRole("group", { name, exact: true });
+		for (const [label, enabled] of [["TMDB", true], ["AlloCiné", allocine], ["IMDb", imdb]]) {
+			const button = actions.getByRole("button", { name: label, exact: true });
+			await expect(button).toBeVisible();
+			await expect(button).toBeEnabled({ enabled });
+			if (!enabled) { await button.dispatchEvent("auxclick", { button: 1 }); }
+		}
+		if (mobile) {
+			await page.keyboard.press("Escape");
+			await expect(actions).toBeHidden();
+		}
+	}
 });
 
 test("films : actions de la liste, téléchargement et fiches", async ({ page, context, baseURL }, testInfo) => {
@@ -333,7 +386,7 @@ test("films : actions de la liste, téléchargement et fiches", async ({ page, c
 
 	for (const [label, url, target] of [
 		["TMDB", "https://www.themoviedb.org/movie/72545?language=fr", "themoviedb"],
-		["AlloCiné", "http://www.allocine.fr/film/fichefilm_gen_cfilm=144687.html", "allocine"],
+		["AlloCiné", "https://www.allocine.fr/film/fichefilm_gen_cfilm=144687.html", "allocine"],
 		["IMDb", "https://www.imdb.com/title/tt1397514", "imdb"],
 	]) {
 		await context.route(requestUrl => requestUrl.href === url, route => route.fulfill({ body: label }));
@@ -435,7 +488,45 @@ test("films : flèches Haut et Bas avec la fiche fermée et ouverte", async ({ p
 
 	// Les films 17 et 18 sont de part et d'autre d'un en-tête de date.
 	await expect(page.locator(".movie-list .list-subheader")).toHaveCount(2);
-	await button(17).focus();
+	// Les flèches seules sont interceptées même aux limites de la liste.
+	const nativeKey = (target, key, options = {}) => target.evaluate((element, init) =>
+		element.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })),
+	{ key, ...options });
+	expect(await nativeKey(button("01"), "ArrowUp")).toBe(false);
+	expect(await nativeKey(button("01"), "ArrowDown", { repeat: true })).toBe(false);
+	await expect(selected).toContainText("Film de test 02");
+	expect(await nativeKey(button("02"), "ArrowUp", { repeat: true })).toBe(false);
+	await expect(selected).toContainText("Film de test 01");
+	expect(await nativeKey(button(17), "ArrowDown", { shiftKey: true })).toBe(true);
+	expect(await search.evaluate(input => input.dispatchEvent(new KeyboardEvent("keydown", {
+		key: "ArrowDown", bubbles: true, cancelable: true, isComposing: true,
+	})))).toBe(true);
+	await expect(selected).toContainText("Film de test 01");
+
+	async function selectAndClose(index, boundaryKey) {
+		await button(index).click();
+		await expect(detail).toBeVisible();
+		if (boundaryKey) {
+			expect(await nativeKey(detail, boundaryKey)).toBe(false);
+			expect(await nativeKey(detail, "PageDown")).toBe(true);
+			expect(await nativeKey(detail, "PageUp")).toBe(true);
+		}
+		await page.keyboard.press("Escape");
+		await expect(detail).toHaveCount(0);
+		await expect(button(index)).toHaveAttribute("aria-current", "true");
+	}
+	await selectAndClose("01", "ArrowUp");
+	await selectAndClose(24, "ArrowDown");
+	expect(await nativeKey(button(24), "ArrowDown")).toBe(false);
+	await expect(selected).toContainText("Film de test 24");
+
+	// Le focus sur une autre ligne ne déplace pas le point de départ des flèches.
+	await selectAndClose(18);
+	await button(16).focus();
+	await page.keyboard.press("ArrowUp");
+	await expect(selected).toContainText("Film de test 17");
+	await expect(search).toBeFocused();
+	await button(16).focus();
 	await page.keyboard.press("ArrowDown");
 	await expect(search).toBeFocused();
 	await expect(button(18)).toHaveAttribute("aria-expanded", "false");
@@ -492,8 +583,8 @@ test("films : flèches Haut et Bas avec la fiche fermée et ouverte", async ({ p
 	await expect(button(18)).toHaveAttribute("aria-expanded", "false");
 });
 
-test("films : la recherche conserve la fiche ouverte sur le premier résultat restant", async ({ page }, testInfo) => {
-	test.skip(testInfo.project.name === "mobile", "La recherche est masquée quand la fiche est ouverte sur mobile");
+// Sur mobile, la recherche est masquée quand la fiche est ouverte.
+test("films : la recherche conserve la fiche ouverte sur le premier résultat restant", coverage(false), async ({ page }) => {
 	await page.goto("/#/movies");
 	const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
 	const detail = page.locator("#movie-detail");
@@ -536,7 +627,8 @@ test("films : la flèche Bas charge la page suivante de la recherche", async ({ 
 	await searchInput.fill(search);
 	const button = index => page.getByRole("button", { name: `Film de test ${index}`, exact: true });
 	const detail = page.locator("#movie-detail");
-	const listLoading = page.locator(".movie-list .infinite-list").getByRole("status", { name: "Chargement en cours", exact: true });
+	const list = page.locator(".movie-list .infinite-list");
+	const listLoading = list.getByRole("status", { name: "Chargement en cours", exact: true });
 	const detailLoading = page.getByRole("status").filter({ hasText: "Chargement des films suivants…" });
 	await expect(button(14)).toBeAttached();
 	await expect(searchInput).toBeFocused();
@@ -547,9 +639,11 @@ test("films : la flèche Bas charge la page suivante de la recherche", async ({ 
 	}
 	expect(pages).toEqual([1, 2]);
 	try {
+		const scrollTop = await list.evaluate(element => element.scrollTop);
 		await page.keyboard.press("ArrowDown");
 		await expect.poll(() => pages.slice()).toEqual([1, 2, 3]);
-		await expect(listLoading).toBeInViewport();
+		await expect(listLoading).toBeInViewport({ ratio: 1 });
+		expect(await list.evaluate(element => element.scrollTop)).toBe(scrollTop);
 		await expect(detailLoading).toHaveCount(0);
 		await page.keyboard.press("ArrowDown");
 		await expect(searchInput).toBeFocused();
@@ -560,7 +654,7 @@ test("films : la flèche Bas charge la page suivante de la recherche", async ({ 
 	await expect(listLoading).toHaveCount(0);
 	await expect(searchInput).toBeFocused();
 	await expect(button(15)).toHaveAttribute("aria-current", "true");
-	await expect(page.getByRole("listitem").filter({ has: button(15) })).toHaveCSS("transform", "none");
+	await expect(list.locator(".infinite-list-transition-enter-active")).toHaveCount(0);
 	await expect(button(15)).toBeInViewport();
 
 	async function expectDetail(index) {
@@ -597,19 +691,27 @@ test("films : la flèche Bas charge la page suivante de la recherche", async ({ 
 	expect(pages).toEqual([1, 2, 3, 4]);
 });
 
-test("fiche film : balayage tactile vers le film suivant et le précédent", async ({ page, context }, testInfo) => {
-	test.skip(testInfo.project.name !== "mobile", "Geste tactile en mode mobile");
+test("fiche film : balayage tactile vers le film suivant et le précédent", async ({ page, context }) => {
+	const session = await context.newCDPSession(page);
+	await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+	// La première page se termine juste avant le changement de date.
+	const pages = [];
+	await page.route(url => url.pathname === "/api/movies", route => {
+		const url = new URL(route.request().url());
+		pages.push(Number(url.searchParams.get("page")));
+		url.searchParams.set("page_size", "17");
+		return route.continue({ url: url.href });
+	});
 	await page.goto("/#/movies");
-	await page.getByRole("button", { name: "Tout charger", exact: true }).tap();
 	const button = page.getByRole("button", { name: "Film de test 17", exact: true });
-	await button.tap();
+	// Ouvrir sans faire défiler la liste, pour ne pas déclencher le chargement automatique.
+	await button.evaluate(element => element.click());
 
 	const detail = page.locator("#movie-detail");
 	const heading = detail.getByRole("heading", { level: 2 });
 	const selected = page.locator(".movie-list-item-selected");
 	await expect(detail).toContainText("Film de test 17.avi");
 	const { x, y, width } = await detail.boundingBox();
-	const session = await context.newCDPSession(page);
 
 	async function swipe(dx, dy) {
 		const start = { x: x + width / 2, y: y + 130 };
@@ -624,11 +726,12 @@ test("fiche film : balayage tactile vers le film suivant et le précédent", asy
 	await swipe(10, -85);
 	await expect(heading).toHaveText("Film de test 17");
 
-	// Les films 17 et 18 sont de part et d'autre d'un en-tête de date.
+	expect(pages).toEqual([1]);
 	await swipe(-115, 8);
 	await expect(heading).toHaveText("Film de test 18");
 	await expect(detail).toContainText("Film de test 18.avi");
 	await expect(selected).toContainText("Film de test 18");
+	expect(pages).toEqual([1, 2]);
 
 	await swipe(115, -8);
 	await expect(heading).toHaveText("Film de test 17");
@@ -637,6 +740,91 @@ test("fiche film : balayage tactile vers le film suivant et le précédent", asy
 	await detail.getByRole("button", { name: "Fermer la fiche" }).click();
 	await expect(detail).toHaveCount(0);
 	await expect(button).toHaveAttribute("aria-current", "true");
+});
+
+for (const scenario of ["fermeture", "changement de film", "fermeture après Réessayer"]) {
+	test(`fiche film : annulation des requêtes en cours — ${scenario}`, async ({ page }) => {
+		const retry = scenario === "fermeture après Réessayer";
+		const details = "/api/movies/72545/details";
+		const statistics = "/api/statistics/movies/72545";
+		const pending = retry ? [details] : [details, statistics];
+		const requests = [];
+		// Retenir les réponses jusqu'à l'annulation par la fiche.
+		for (const path of pending) {
+			await page.route(`**${path}`, () => { requests.push(path); });
+		}
+		if (retry) {
+			await page.route(`**${details}`, route => route.fulfill({
+				status: 504, json: { code: "tmdb_timeout" },
+			}), { times: 1 });
+		}
+		await page.route("**/api/movies/72546/details", route => route.fulfill({ json: { title: "Deuxième film", genres: [] } }));
+		await page.route("**/api/statistics/movies/72546", route => route.fulfill({ json: { downloads: 7, viewings: 3 } }));
+		await page.goto("/#/movies");
+		// Observer le rejet de fetch même si Playwright retient encore la réponse.
+		const aborted = await page.evaluateHandle(() => {
+			const paths = [];
+			const originalFetch = window.fetch;
+			window.fetch = async (url, options) => {
+				try { return await originalFetch(url, options); }
+				catch (error) {
+					if (error.name === "AbortError") { paths.push(new URL(url).pathname); }
+					throw error;
+				}
+			};
+			return paths;
+		});
+		const detail = page.locator("#movie-detail");
+		await page.getByRole("button", { name: "Film de test 01", exact: true }).click();
+		if (retry) {
+			await expect(detail.getByRole("group", { name: "Statistiques du film" })).toBeVisible();
+			await detail.getByRole("button", { name: "Réessayer" }).click();
+		}
+		await expect.poll(() => requests.toSorted()).toEqual(pending);
+		if (scenario === "changement de film") {
+			await detail.getByRole("heading", { name: "Film de test 01" }).press("ArrowDown");
+			await expect(detail.getByRole("heading", { name: "Deuxième film" })).toBeVisible();
+			await expect(detail.getByRole("button", { name: "Téléchargements · 7" })).toBeVisible();
+		} else {
+			await detail.getByRole("button", { name: "Fermer la fiche" }).click();
+			await expect(detail).toHaveCount(0);
+		}
+		await expect.poll(async () => (await aborted.jsonValue()).sort()).toEqual(pending);
+	});
+}
+
+test("fiche film : dialogue pour les erreurs du catalogue et des statistiques, message local pour TMDB", async ({ page }) => {
+	await page.route("**/api/movies/72545/details", route => route.fulfill({
+		status: 404, json: { code: "movie_not_found" },
+	}));
+	await page.route("**/api/movies/72546/details", route => route.fulfill({
+		status: 404, json: { code: "tmdb_movie_not_found" },
+	}));
+	await page.route("**/api/statistics/movies/72546", route => route.fulfill({
+		status: 503, json: { error_description: "Statistiques indisponibles" },
+	}));
+	await page.route("**/api/movies/72547/details", route => route.abort("failed"));
+	await page.goto("/#/movies");
+	const detail = page.locator("#movie-detail");
+	const dialog = page.getByRole("dialog", { name: "ERREUR", exact: true });
+	for (const [title, message] of [
+		["Film de test 01", "Ce film est introuvable dans le catalogue."],
+		["Film de test 02", "Impossible de récupérer les statistiques du film"],
+		["Film de test 03", "Impossible de récupérer les informations du film"],
+	]) {
+		await page.getByRole("button", { name: title, exact: true }).click();
+		await expect(dialog).toContainText(message);
+		if (title === "Film de test 02") { await expect(dialog).toContainText("Statistiques indisponibles"); }
+		await dialog.getByRole("button", { name: "OK" }).click();
+		await expect(dialog).toHaveCount(0);
+		if (title === "Film de test 02") {
+			await expect(detail.getByRole("status")).toHaveText("Ce film est introuvable sur TMDB.");
+		} else {
+			await expect(detail.getByRole("status")).toHaveCount(0);
+			await expect(detail.getByRole("group", { name: "Statistiques du film" })).toBeVisible();
+		}
+		await detail.getByRole("button", { name: "Fermer la fiche" }).click();
+	}
 });
 
 test("fiche film : disposition, repli, nouvelle tentative et actions du panneau", async ({ page }, testInfo) => {
@@ -1054,7 +1242,7 @@ test.describe("films : lecteur vidéo", () => {
 		expect(viewings).toEqual([]);
 	});
 
-	test("lecture et déplacement dans le WebM", async ({ page }, testInfo) => {
+	test("un signal par ouverture après 20 % du WebM, même avec déplacement", async ({ page }, testInfo) => {
 		const viewings = observeViewings(page);
 		const { dialog, downloadRequests, downloads, reopen } =
 			await openPlayer(page, testInfo, "Film de test 22", "72566");
@@ -1062,7 +1250,9 @@ test.describe("films : lecteur vidéo", () => {
 		await expect(video).toBeVisible();
 		await expect.poll(() => video.evaluate(element => !element.paused && element.currentTime > 0)).toBe(true);
 		const signal = { method: "POST", status: 204, body: {} };
-		await expect.poll(() => viewings).toEqual([ signal ]);
+		// Le WebM dure 12 s. Le premier signal nécessite au moins 2,4 s de lecture.
+		await expect.poll(() => viewings, { timeout: 10000 }).toEqual([ signal ]);
+		expect(await video.evaluate(element => element.played.end(0) - element.played.start(0))).toBeGreaterThanOrEqual(2.4);
 		const seekTime = await video.evaluate(element => new Promise(resolve => {
 			element.addEventListener("seeked", () => resolve(element.currentTime), { once: true });
 			element.currentTime = 8;
@@ -1082,7 +1272,7 @@ test.describe("films : lecteur vidéo", () => {
 		expect(downloads).toEqual([]);
 		expect(viewings).toEqual([ signal ]);
 		await reopen();
-		await expect.poll(() => viewings).toEqual([ signal, signal ]);
+		await expect.poll(() => viewings, { timeout: 10000 }).toEqual([ signal, signal ]);
 	});
 
 	for (const [title, movieId, extension] of [
@@ -1180,6 +1370,23 @@ for (const list of [
 	{ route: "/movies", api: "movies", first: "Film de test 01", empty: "Aucun film", link: "liste des films", otherLink: "gestion des utilisateurs", otherFirst: "alice" },
 	{ route: "/users/list", api: "users", first: "alice", empty: "Aucun utilisateur", link: "gestion des utilisateurs", otherLink: "liste des films", otherFirst: "Film de test 01" },
 ]) {
+	test(`${list.api} : recherche en erreur puis reprise`, async ({ page }) => {
+		await page.goto(`/#${list.route}`);
+		const first = page.getByRole("listitem").getByText(list.first, { exact: true });
+		await expect(first).toBeVisible();
+		const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
+		await page.route(url => url.pathname === `/api/${list.api}` && url.searchParams.get("search") === "indisponible",
+			route => route.fulfill({ status: 503 }));
+		await search.fill("indisponible");
+		await page.getByRole("dialog", { name: "ERREUR", exact: true }).getByRole("button", { name: "OK" }).click();
+		await expect(search).toHaveValue("indisponible");
+		await expect(first).toHaveCount(0);
+		await expect(page.getByText("Liste indisponible", { exact: true })).toBeVisible();
+		await search.fill(list.first);
+		await expect(first).toBeVisible();
+		await expect(page.getByText("Liste indisponible", { exact: true })).toHaveCount(0);
+	});
+
 	test(`${list.api} : effacer la recherche avec Maj + Retour arrière`, async ({ page }) => {
 		await page.goto(`/#${list.route}`);
 		const search = page.getByRole("textbox", { name: "Rechercher...", exact: true });
@@ -1196,7 +1403,7 @@ for (const list of [
 		await expect(search).toBeFocused();
 	});
 
-	test(`${list.api} : délai, caractères spéciaux, indicateurs et annulation à la navigation`, async ({ page }) => {
+	test(`${list.api} : délai, caractères spéciaux, indicateur et annulation à la navigation`, async ({ page }) => {
 		await page.setViewportSize({ ...page.viewportSize(), height: 240 });
 		await page.goto(`/#${list.route}`);
 		await expect(page.getByRole("listitem").getByText(list.first, { exact: true })).toBeVisible();
@@ -1216,11 +1423,12 @@ for (const list of [
 		expect(url.searchParams.get("page")).toBe("1");
 		expect(url.searchParams.get("page_size")).toBe("3");
 		await expect(search).toBeEnabled();
-		await expect(page.locator(".search .spinner")).toHaveClass(/animated/);
-		await expect(page.locator(".infinite-list .spinner")).toHaveClass(/animated/);
+		const loading = page.getByRole("status", { name: "Chargement en cours", exact: true });
+		await expect(loading).toHaveCount(1);
+		await expect(page.locator(".infinite-list .spinner.animated")).toBeInViewport();
 		await requests[0].continue();
 		await expect(page.getByText(list.empty, { exact: true })).toBeVisible();
-		await expect(page.locator(".search .spinner")).not.toHaveClass(/animated/);
+		await expect(loading).toHaveCount(0);
 		await page.getByRole("button", { name: "Effacer la recherche", exact: true }).click();
 		await page.clock.fastForward(999);
 		expect(requests).toHaveLength(1);
@@ -1345,6 +1553,10 @@ test("utilisateurs : remplissage initial et pagination au défilement", async ({
 	await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
 	await expect(rows).toHaveCount(9);
 	await expect(create).toBeFocused();
+	expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+	await search.fill("viewport");
+	await expect(rows).toHaveCount(6);
+	await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(0);
 });
 
 // Les tests dédiés au délai vérifient séparément le seuil de 1 000 ms.
@@ -1514,6 +1726,36 @@ for (const name of ["cor02-nom", "cor02-Élodie Dupont", "cor02-nom#suffixe", "c
 		}
 	});
 }
+
+test("utilisateurs : confirmer l'abandon avant la validation du nom", async ({ page }) => {
+	await page.goto("/#/users/create");
+	const name = page.getByLabel("Nom *", { exact: true });
+	const close = page.getByRole("button", { name: "Fermer", exact: true });
+	await expect(name).toBeVisible();
+	// Attendre l’autofocus de la recherche avant de figer l’horloge et de saisir le nom.
+	await expect(page.getByRole("textbox", { name: "Rechercher...", exact: true })).toBeFocused();
+	await page.clock.install();
+	await page.clock.pauseAt(new Date(Date.now() + 100));
+	await name.fill("nom-en-attente");
+	await expect(name).toHaveValue("nom-en-attente");
+	async function closeBeforeValidation() {
+		await close.click();
+		// Laisser passer le setTimeout de la garde Vuetify sans atteindre les 1 000 ms de validation du nom.
+		await page.clock.runFor(10);
+	}
+	await Promise.all([
+		page.waitForEvent("dialog", { timeout: 5000 }).then(dialog => dialog.dismiss()),
+		closeBeforeValidation(),
+	]);
+	await expect(page).toHaveURL(/\/users\/create$/);
+	await expect(name).toHaveValue("nom-en-attente");
+	await Promise.all([
+		page.waitForEvent("dialog", { timeout: 5000 }).then(dialog => dialog.accept()),
+		closeBeforeValidation(),
+	]);
+	await expect(page).toHaveURL(/\/users\/list$/);
+	await page.clock.resume();
+});
 
 test("utilisateurs : délai du nom, validation en attente et pseudo facultatif", async ({ page }) => {
 	await page.goto("/#/users/create");
@@ -2000,7 +2242,7 @@ test("statistiques : menu, chargement progressif et position des deux onglets", 
 		await page.keyboard.press("Tab");
 		await expect(filmDownloadIcon).toBeFocused();
 	}
-	await expect(page.getByRole("tooltip").filter({ hasText: "Téléchargements" })).toBeVisible();
+	await expectTooltip(filmDownloadIcon, "Téléchargements");
 	await filmsTab.focus();
 	const filmTitle = testInfo.project.name === "mobile" ? "Film de test 04" : "Film de test 03";
 	await expect(filmTable.getByRole("row").filter({ hasText: filmTitle }).getByRole("cell")).toHaveText(["1", "2", "3"]);
@@ -2085,7 +2327,7 @@ test("statistiques : menu, chargement progressif et position des deux onglets", 
 		await page.keyboard.press("Tab");
 		await expect(detailDownloadIcon).toBeFocused();
 	}
-	await expect(page.getByRole("tooltip").filter({ hasText: "Téléchargements" })).toBeVisible();
+	await expectTooltip(detailDownloadIcon, "Téléchargements");
 	await page.goto("/#/users/create");
 	await expect(detail.getByRole("textbox", { name: "Nom *", exact: true })).toBeVisible();
 	await expect(counters).toHaveCount(0);

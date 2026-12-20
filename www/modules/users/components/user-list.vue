@@ -13,7 +13,7 @@ export default {
 	data: () => ({ userListStore }),
 	async created() {
 		const { users, refreshOnOpen } = this.userListStore.state;
-		if (refreshOnOpen || users.length === 0) { await this.userListStore.getUsers(); }
+		if (refreshOnOpen || users.length === 0) { await this.userListStore.loadPage(); }
 	},
 	methods: { hashUser(user) { return objectHash(user); } },
 };
@@ -26,7 +26,9 @@ export default {
 			<div :class="classForOptionalColumns">pseudo</div><div :class="classForOptionalColumns">description</div>
 		</div>
 		<v-divider />
-		<div v-if="userListStore.state.users.length === 0 && !userListStore.state.loading" class="empty">Aucun utilisateur</div>
+		<div v-if="userListStore.state.users.length === 0 && !userListStore.state.loading" class="empty">
+			{{ userListStore.state.failed ? "Liste indisponible" : "Aucun utilisateur" }}
+		</div>
 		<infinite-list v-else :store-list="userListStore">
 			<div v-for="user in userListStore.state.users" :key="user.name" class="infinite-list-transition-item" role="listitem">
 				<v-list-item :disabled="selectedUserName === user.name" @click="$emit('clickLine', user)">

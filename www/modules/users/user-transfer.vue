@@ -1,6 +1,6 @@
 <script>
 import { VAlert, VTab, VTabs, VTabsWindow, VTabsWindowItem } from "vuetify/components";
-import { callApiBackend } from "../../common/call-api-backend.js";
+import { userService } from "../../services/user.service.js";
 import { eventBus, eventName } from "../../eventBus.js";
 import { userListStore } from "../../stores/user-list.store.js";
 
@@ -47,6 +47,7 @@ export default {
 	components: { VAlert, VTab, VTabs, VTabsWindow, VTabsWindowItem },
 	beforeRouteLeave() { return !this.busy; },
 	data: () => ({
+		exportUrl: userService.exportUrl,
 		tab: "export", file: null, accountCount: 0, fileError: "", confirm: false, replace: false, busy: "", result: null,
 	}),
 	computed: {
@@ -90,11 +91,7 @@ export default {
 			this.confirm = false;
 
 			try {
-				const { data } = await callApiBackend({
-					method: "post", url: "/api/users/admin/import", jsonFile: this.file,
-					params: replace ? { mode: "replace" } : {},
-				});
-
+				const data = await userService.importUsers(this.file, replace);
 				const { number_imported: imported, number_skipped: skipped, number_removed: removed } = data ?? {};
 				const counts = replace ? [imported, removed] : [imported, skipped];
 				if (!counts.every(count => Number.isInteger(count) && count >= 0) ||
@@ -128,7 +125,7 @@ export default {
 				<v-alert variant="tonal" type="warning" title="Fichier confidentiel">
 					Le JSON contient les mots de passe en clair. Utilisez HTTPS hors développement local et conservez le fichier sur un support privé chiffré.
 				</v-alert>
-				<v-btn color="primary" variant="flat" prepend-icon="download" :disabled="!!busy" href="/api/users/admin/export">
+				<v-btn color="primary" variant="flat" prepend-icon="download" :disabled="!!busy" :href="exportUrl">
 					Télécharger le JSON
 				</v-btn>
 			</v-tabs-window-item>

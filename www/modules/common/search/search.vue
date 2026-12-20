@@ -1,31 +1,28 @@
 <script>
 // @ts-check
 import debounce from "lodash/debounce.js";
-import { useId } from "vue";
+import { useTemplateRef } from "vue";
 
-/** @typedef {import("../../../stores/movie-list.store.js").SearchList} SearchList */
-/** @typedef {{ navigationFocus: ReturnType<typeof import("../navigation-focus.js").navigationFocus>, storeList: SearchList, search: string, searchInProgress: boolean, searchDebounced: import("lodash").DebouncedFunc<() => Promise<void>> }} SearchContext */
+/** @typedef {import("../../../stores/abstract-list.store.js").SearchList} SearchList */
+/** @typedef {{ navigationFocus: ReturnType<typeof import("../navigation-focus.js").navigationFocus>, storeList: SearchList, search: string, searchDebounced: import("lodash").DebouncedFunc<() => Promise<void>> }} SearchContext */
 
 const debounceTimeToSearch = 1000;
 
 export default {
 	inject: ["navigationFocus"],
 	/**
-	 * Singleton de liste lu via state.{search: string, loading: boolean}, jamais muté ici.
+	 * Singleton de liste lu via state.search, jamais muté ici.
 	 * setSearch(string): Promise<void> consomme les erreurs via ERROR ; délai de saisie 1000 ms.
 	 * Au démontage, cancel annule le callback différé, pas une requête déjà partie.
 	 */
 	props: {
 		storeList: { type: /** @type {import("vue").PropType<SearchList>} */ (Object), required: true },
 	},
-	setup() { return { clearButtonId: useId() }; },
-	data: () => ({ search: "", searchInProgress: false }),
+	setup() { return { clearButton: useTemplateRef("clearButton") }; },
+	data: () => ({ search: "" }),
 	watch: {
 		/** @this {SearchContext} */
 		search() { this.searchDebounced(); },
-		"storeList.state.loading"(loading) {
-			this.searchInProgress = this.searchInProgress && loading;
-		},
 		"storeList.state.search"(storeSearch) {
 			if (this.search !== storeSearch) { this.search = storeSearch; }
 		},
@@ -35,7 +32,6 @@ export default {
 		this.search = this.storeList.state.search;
 		this.searchDebounced = debounce(async () => {
 			if (this.search === this.storeList.state.search) { return; }
-			this.searchInProgress = true;
 			await this.storeList.setSearch(this.search);
 		}, debounceTimeToSearch);
 	},
@@ -55,10 +51,6 @@ export default {
 			event.preventDefault();
 			this.search = "";
 		},
-		/** @param {KeyboardEvent} event */
-		activateClearIcon(event) {
-			if (event.currentTarget instanceof HTMLElement) { event.currentTarget.click(); }
-		},
 	},
 };
 </script>
@@ -71,20 +63,30 @@ export default {
 		>
 			<template #clear="{ props }">
 				<v-icon
-					v-bind="props" :id="clearButtonId" icon="$clear" aria-label="Effacer la recherche" aria-keyshortcuts="Shift+Backspace"
-					@keydown.enter.space.prevent.stop="activateClearIcon"
+					v-bind="props" ref="clearButton" class="search-clear" icon="close"
+					aria-label="Effacer la recherche" aria-keyshortcuts="Shift+Backspace"
 				/>
-				<v-tooltip :activator="`#${clearButtonId}`" :open-delay="500" open-on-focus>Effacer la recherche · Maj + Retour arrière</v-tooltip>
+				<v-tooltip :activator="clearButton" :open-delay="500" open-on-focus>Effacer la recherche · Maj + Retour arrière</v-tooltip>
 			</template>
 		</v-text-field>
-		<spinner :animate="searchInProgress" />
 	</div>
 </template>
 
 <style>
-.search { position: relative; }
-/* Pas de prop équivalente pour réserver la place au spinner dans l'input interne
- * sans changer la largeur/position des icônes ou la zone de saisie. */
-.search .v-field__input { min-width: 88px; padding-right: 30px; }
-.search .spinner { position: absolute; bottom: 4px; pointer-events: none; }
+.search .v-field__input { min-width: 88px; }
+.search .search-clear {
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	margin-block: -4px;
+	padding: 3px;
+	border-radius: 50%;
+	background-clip: content-box;
+	color: var(--filmotheque-primary);
+	font-size: 20px;
+	opacity: 1;
+	transition: background-color 160ms;
+}
+.search .search-clear:is(:hover, :focus-visible) { background-color: #f1e4da; }
 </style>

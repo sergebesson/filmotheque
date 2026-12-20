@@ -1,14 +1,21 @@
 <script>
 import byteSize from "byte-size";
 import { VOverlay } from "vuetify/components";
+import { movieListStore } from "../../../stores/movie-list.store.js";
 import MovieListActions from "./movie-list-actions.vue";
 
 export default {
 	components: { MovieListActions, VOverlay },
 	inject: ["navigationFocus"],
-	props: { movie: { type: Object, required: true }, compact: Boolean, selected: Boolean, expanded: Boolean },
-	emits: ["open-detail", "move-selection"],
+	props: {
+		movie: { type: Object, required: true },
+		compact: Boolean,
+	},
 	data: () => ({ actionsOpen: false }),
+	computed: {
+		selected() { return movieListStore.state.selectedMovie === this.movie; },
+		expanded() { return this.selected && movieListStore.state.detailOpened; },
+	},
 	watch: {
 		compact() { this.actionsOpen = false; },
 	},
@@ -22,7 +29,9 @@ export default {
 		},
 		openDetail() {
 			this.actionsOpen = false;
-			this.$emit("open-detail", this.movie);
+			if (this.expanded) { return this.navigationFocus.focus(); }
+			movieListStore.selectMovie(this.movie);
+			movieListStore.openDetail();
 		},
 	},
 };
@@ -35,7 +44,6 @@ export default {
 				type="button" class="movie-list-item-text" :aria-current="selected || undefined" :aria-expanded="expanded"
 				:aria-controls="expanded ? 'movie-detail' : undefined" :aria-labelledby="`movie-title-${movie._id}`"
 				@mousedown.left.prevent @click="openDetail"
-				@keydown.up="$emit('move-selection', $event)" @keydown.down="$emit('move-selection', $event)"
 			>
 				<span :id="`movie-title-${movie._id}`" class="titre">{{ movie.title }}</span>
 				<span class="file">{{ movie.file_name }} - {{ byteSize(movie.size) }}</span>
