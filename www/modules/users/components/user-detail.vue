@@ -39,7 +39,7 @@ export default {
 		deleteDisabled() { return this.user.isAdmin || this.sending || this.user.isDeleted; },
 		errorMessage() {
 			return {
-				name: { required: "Le nom est obligatoire", notUserExists: "Le nom d'utilisateur existe déjà" },
+				name: { required: "Le nom est obligatoire", usernameAvailable: "Le nom d'utilisateur existe déjà" },
 				password: {
 					required: "Le mot de passe est obligatoire",
 					minLength: `Le mot de passe doit contenir au moins ${this.v$.user.password.minLength.$params.min} caractères`,
@@ -59,7 +59,7 @@ export default {
 			sexe: { required: validators.required, oneOf: oneOf([ "F", "M" ]) },
 		};
 		if (this.createMode) {
-			user.name.notUserExists = validators.helpers.withAsync(async(name) => {
+			user.name.usernameAvailable = validators.helpers.withAsync(async(name) => {
 				if (name === "") {
 					return true;
 				}

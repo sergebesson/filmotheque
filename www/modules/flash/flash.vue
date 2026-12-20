@@ -2,6 +2,7 @@
 import { infosStore } from "../../stores/infos.store.js";
 
 export default {
+	inject: ["navigationFocus"],
 	data: () => ({ infosStore }),
 	computed: {
 		title() { return `Filmotheque version: ${infosStore.infos.version}`; },
@@ -38,12 +39,25 @@ export default {
 </script>
 
 <template>
-	<v-dialog v-model="infosStore.show" scrollable max-width="650" :aria-label="title">
+	<v-dialog
+		:model-value="infosStore.show"
+		scrollable max-width="650" :aria-label="title"
+		@update:model-value="!$event && infosStore.hideFlash()"
+		@after-leave="navigationFocus.focus()"
+	>
 		<v-card class="flash" :title="title">
-			<!-- Le contenu HTML provient du fichier Markdown administré sur le serveur. -->
-			<!-- eslint-disable-next-line vue/no-v-html -->
-			<v-card-text><div @click="scrollToAnchor" v-html="infosStore.infos.flash" /></v-card-text>
-			<v-card-actions><v-spacer /><v-btn @click="infosStore.show = false">OK</v-btn></v-card-actions>
+			<v-card-text>
+				<!-- Le contenu HTML provient du fichier Markdown administré sur le serveur. -->
+				<!-- eslint-disable-next-line vue/no-v-html -->
+				<div @click="scrollToAnchor" v-html="infosStore.infos.flash" />
+				<section class="flash-credits" aria-label="Crédits">
+					<a href="https://www.themoviedb.org">
+						<img src="./tmdb.svg" alt="The Movie Database" width="44" height="32">
+					</a>
+					<p>Filmothèque utilise l’API de TMDB sans être approuvée ni certifiée par TMDB.</p>
+				</section>
+			</v-card-text>
+			<v-card-actions><v-spacer /><v-btn @click="infosStore.hideFlash()">OK</v-btn></v-card-actions>
 		</v-card>
 	</v-dialog>
 </template>
@@ -55,4 +69,10 @@ export default {
 .v-card.flash .v-card-text { font-size: 14px; line-height: 20px; letter-spacing: .01em; }
 .v-card.flash a[href] { color: inherit; text-decoration: underline; }
 .v-card.flash .v-btn { color: var(--filmotheque-text-light); font-size: 14px; font-weight: bold; letter-spacing: normal; }
+.flash-credits {
+	display: flex; align-items: center; gap: 8px; margin-top: 12px;
+	font-size: 12px; line-height: 16px;
+}
+.flash-credits a { flex: none; }
+.flash-credits img { display: block; }
 </style>

@@ -1,10 +1,19 @@
 <script>
+import { eventBus, eventName } from "../../eventBus.js";
 import { infosStore } from "../../stores/infos.store.js";
 import { meStore } from "../../stores/me.store.js";
 
 export default {
 	data: () => ({ meStore }),
-	async created() { await meStore.loadMe(); },
+	async created() {
+		// Le dialogue d’erreur est monté ici, même si la garde a déjà chargé le profil.
+		const result = await meStore.ensureLoaded();
+		if (result?.error) {
+			eventBus.emit(eventName.ERROR, {
+				message: "Impossible de récupérer les informations de l'api (/api/users/me)", error: result.error,
+			});
+		}
+	},
 	methods: {
 		logout() {
 			const xhr = new window.XMLHttpRequest();

@@ -8,8 +8,8 @@ import { UsersStore } from "../../server/stores/users.store.js";
 // Médias synthétiques : WebM/VP8 lisible, AVI/Xvid/MP3 et MKV/HEVC/DTS.
 const movieFixtures = { 22: "seekable.webm", 23: "xvid-mp3.avi", 24: "hevc-dts.mkv" };
 
-export async function startFixture(directory, { selectUsers = users => users, movieCount = 24, logLevel = "error" } = {}) {
-	for (const key of ["PORT", "HOST", "URL_SERVER", "SSL_ENABLE", "MOVIES_DIR", "DB_DIR", "LOGS_FILE", "LOGS_LEVEL"]) {
+export async function startFixture(directory, { selectUsers = users => users, movieCount = 24, mobile = false, logLevel = "error", tmdbApiKey = "à définir" } = {}) {
+	for (const key of ["PORT", "HOST", "URL_SERVER", "SSL_ENABLE", "MOVIES_DIR", "DB_DIR", "LOGS_FILE", "LOGS_LEVEL", "TMDB_API_KEY"]) {
 		delete process.env[key];
 	}
 	const configLoader = { getValue: () => directory };
@@ -43,12 +43,14 @@ export async function startFixture(directory, { selectUsers = users => users, mo
 	} finally {
 		await database.close();
 	}
+	const host = mobile ? "127.0.0.2" : "localhost";
 	const configuration = path.join(directory, "configuration.json");
 	fs.writeFileSync(configuration, JSON.stringify({
 		storage: { databaseDirectory: directory, moviesDirectory: directory },
-		server: { port: 4173, host: "localhost", url_server: "localhost" },
+		server: { port: 4173, host, url_server: host },
 		logs: { file: path.join(directory, "server.log"), level: logLevel },
 		vuejs: { pageSize: 3 },
+		tmdb: { apiKey: tmdbApiKey },
 	}));
 	return Server.createServerAndStart(configuration);
 }
@@ -56,6 +58,6 @@ export async function startFixture(directory, { selectUsers = users => users, mo
 if (import.meta.main) {
 	const directory = fs.mkdtempSync(path.join(os.tmpdir(), "filmotheque-test-"));
 	process.once("exit", () => fs.rmSync(directory, { recursive: true, force: true }));
-	startFixture(directory, { movieCount: process.argv.includes("--empty") ? 0 : 24 })
+	startFixture(directory, { movieCount: process.argv.includes("--empty") ? 0 : 24, mobile: process.argv.includes("--mobile") })
 		.catch((error) => { console.error(error); process.exitCode = 1; });
 }

@@ -13,11 +13,11 @@ const infosStore = {
 	get show() {
 		return this.state.show;
 	},
-	set show(show) {
-		this.state.show = Boolean(show);
-	},
 	showFlash() {
 		this.state.show = true;
+	},
+	hideFlash() {
+		this.state.show = false;
 	},
 	get infos() {
 		return this.state.infos;

@@ -1,6 +1,5 @@
 <script>
 import { VTab, VTabs } from "vuetify/components";
-import { meStore } from "../../stores/me.store.js";
 import { createStatisticsList } from "../../stores/statistics-list.js";
 import { counters, formatCount } from "./counters.js";
 
@@ -12,27 +11,19 @@ const tabs = [
 export default {
 	components: { VTab, VTabs },
 	data: () => ({
-		meStore, tabs, counters, tab: "movies",
+		tabs, counters, tab: "movies",
 		lists: {
 			movies: createStatisticsList("movies", "themoviedb_id"),
 			users: createStatisticsList("users", "name"),
 		},
 	}),
 	computed: {
-		accessState() {
-			if (!this.meStore.name) { return "unknown"; }
-			return this.meStore.isAdmin === true ? "allowed" : "denied";
-		},
-		activeList() { return this.accessState === "allowed" ? this.lists[this.tab] : null; },
+		activeList() { return this.lists[this.tab]; },
 	},
 	watch: {
-		accessState: {
-			immediate: true,
-			handler(state) { if (state === "denied") { this.$router.replace({ name: "movies" }); } },
-		},
 		activeList: {
 			immediate: true,
-			handler(list) { if (list && !list.state.started) { void list.nextPage(); } },
+			handler(list) { if (!list.state.started) { void list.nextPage(); } },
 		},
 	},
 	methods: { formatCount },
@@ -40,7 +31,7 @@ export default {
 </script>
 
 <template>
-	<section v-if="accessState === 'allowed'" class="statistics-page" aria-labelledby="statistics-title">
+	<section class="statistics-page" aria-labelledby="statistics-title">
 		<header class="statistics-heading">
 			<h1 id="statistics-title">Statistiques</h1>
 			<p>Totaux cumulés des téléchargements et des visionnages</p>
@@ -136,7 +127,7 @@ export default {
 .statistics-table th, .statistics-table td {
 	padding: 10px var(--statistics-cell-padding);
 	border-bottom: 1px solid var(--statistics-divider);
-	text-align: right;
+	text-align: center;
 }
 .statistics-table thead th {
 	position: sticky;
@@ -154,6 +145,7 @@ export default {
 .statistics-table .infinite-list-transition-enter-active { transition: opacity .5s, transform .5s; }
 .statistics-table th:last-child, .statistics-table td:last-child { color: var(--filmotheque-primary); font-weight: 600; }
 .statistics-counter-icon, .statistics-total-heading { display: inline-flex; align-items: center; gap: 4px; }
+.statistics-counter-icon { padding: 0; border: 0; background: transparent; color: inherit; }
 .statistics-account { display: flex; align-items: center; gap: 7px; }
 .statistics-account .v-avatar { flex: none; }
 .statistics-name { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -167,6 +159,6 @@ export default {
 	.statistics-page { --statistics-avatar-size: 22px; }
 	.statistics-account { gap: 4px; }
 	.statistics-table thead th { font-size: 12px; }
-	.statistics-table thead th:last-child { width: 52px; }
+	.statistics-table thead th:last-child { width: 52px; padding-inline: 2px; }
 }
 </style>

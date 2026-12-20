@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Buffer } from "node:buffer";
 import { isDeepStrictEqual } from "node:util";
 import { test as base, expect } from "@playwright/test";
+import { saveScreenshot } from "./screenshot.js";
 import { active, inactive, startTransferFixture } from "./transfer-fixture.js";
 
 const importPath = "/api/users/admin/import";
@@ -12,7 +13,9 @@ const transferPath = /#\/users\/transfer$/;
 
 const test = base.extend({
 	switchFixture: async ({ baseURL }, use) => {
-		if (baseURL !== "http://localhost:4173") { throw new Error("Le transfert doit être testé sur les fixtures de 4173."); }
+		// En mode séquentiel, les deux profils utilisent localhost.
+		const mobile = baseURL === "http://127.0.0.2:4173";
+		if (!mobile && baseURL !== "http://localhost:4173") { throw new Error("Le transfert doit être testé sur les fixtures de 4173."); }
 		const root = await mkdtemp(join(tmpdir(), "filmotheque-playwright-transfer-"));
 		let server;
 		try {
@@ -21,7 +24,7 @@ const test = base.extend({
 				server = undefined;
 				const directory = join(root, name);
 				await mkdir(directory);
-				server = await startTransferFixture(directory, options);
+				server = await startTransferFixture(directory, { ...options, mobile });
 				return server;
 			});
 		} finally {
@@ -67,8 +70,10 @@ async function downloadTransferSource(page, switchFixture) {
 	await expect(page.getByRole("heading", { name: "Exporter les utilisateurs" })).toBeVisible();
 	await expect(page.getByText(/mots de passe en clair/)).toBeInViewport();
 	const downloadEvent = page.waitForEvent("download");
-	await page.getByRole("button", { name: "Télécharger le JSON" }).click();
+	await page.getByRole("link", { name: "Télécharger le JSON" }).click();
 	const download = await downloadEvent;
+	expect(download.url()).toBe(new URL(exportPath, page.url()).href);
+	await expect(page).toHaveURL(transferPath);
 	const filename = download.suggestedFilename();
 	expect(filename).toMatch(/^filmotheque-utilisateurs-\d{4}-\d{2}-\d{2}\.json$/);
 	const downloadedFile = { name: filename, mimeType: "application/json", buffer: await readFile(await download.path()) };
@@ -115,7 +120,7 @@ test("transfert : le téléchargement de la source est réimportable sans écras
 	await pending.continue();
 	const result = page.getByRole("status").filter({ hasText: "Comptes ajoutés : 2 · Comptes ignorés : 2" });
 	await expect(result).toBeInViewport();
-	await page.screenshot({ path: testInfo.outputPath("transfert-bilan.png"), animations: "disabled" });
+	await saveScreenshot(page, testInfo, "transfert-bilan.png");
 	expect(requests.filter(url => url === importPath)).toHaveLength(1);
 	expect(requests).not.toContain("/api/users");
 	await openMenuEntry(page, "gestion des utilisateurs");
@@ -161,44 +166,17 @@ test("transfert : le téléchargement de la source est réimportable sans écras
 	}
 });
 
-test("export : seul le succès avec pièce jointe déclenche un téléchargement", async ({ page, switchFixture }, testInfo) => {
+test("export : une erreur serveur ne déclenche aucun téléchargement", async ({ page, switchFixture }) => {
 	const { setInvalidExport } = await switchFixture("source", { movieCount: 0 });
 	await page.goto("/#/users/transfer");
-	const button = page.getByRole("button", { name: "Télécharger le JSON" });
-	const error = page.getByRole("dialog", { name: "ERREUR", exact: true });
 	const downloads = [];
 	page.on("download", download => downloads.push(download.suggestedFilename()));
-	const sentinel = "diagnostic-confidentiel";
-	const attachment = 'attachment; filename="filmotheque-utilisateurs-2026-01-02.json"';
-	await setInvalidExport(sentinel); // OpenAPI rejette le corps après la pose de l’en-tête.
-	try {
-		const failed = page.waitForResponse(response => new URL(response.url()).pathname === exportPath);
-		await button.click();
-		expect((await failed).status()).toBe(500);
-		await expect(error).toContainText("Aucun fichier n’a été téléchargé.");
-		await expect(error).not.toContainText(sentinel);
-		await error.screenshot({ path: testInfo.outputPath("export-refuse.png"), animations: "disabled" });
-		await error.getByRole("button", { name: "OK", exact: true }).click();
-	} finally {
-		await setInvalidExport();
-	}
-	for (const [status, contentDisposition] of [[200, undefined], [200, attachment.replace("attachment", "inline")], [202, attachment]]) {
-		await page.route(`**${exportPath}`, route => route.fulfill({
-			status,
-			headers: contentDisposition ? { "Content-Disposition": contentDisposition } : {},
-			json: { error_description: sentinel },
-		}), { times: 1 });
-		await button.click();
-		await expect(error).toContainText("Aucun fichier n’a été téléchargé.");
-		await expect(error).not.toContainText(sentinel);
-		await error.getByRole("button", { name: "OK", exact: true }).click();
-	}
+	// OpenAPI rejette le corps après la pose de l’en-tête de téléchargement.
+	await setInvalidExport("diagnostic-confidentiel");
+	const failed = page.waitForResponse(response => new URL(response.url()).pathname === exportPath);
+	await page.getByRole("link", { name: "Télécharger le JSON" }).click();
+	expect((await failed).status()).toBe(500);
 	expect(downloads).toEqual([]);
-	const success = page.waitForEvent("download");
-	await button.click();
-	const download = await success;
-	expect(downloads).toEqual([download.suggestedFilename()]);
-	await download.delete();
 });
 
 test("transfert : refus local et serveur, interruption réseau et reprise sur place", async ({
@@ -236,7 +214,7 @@ test("transfert : refus local et serveur, interruption réseau et reprise sur pl
 	await expect(error).toContainText("ne respecte pas le format de transfert Filmothèque v1. Aucun compte n’a été modifié.");
 	await expect(error).not.toContainText(secret);
 	await expect(error).not.toContainText(".body.users");
-	await error.screenshot({ path: testInfo.outputPath("transfert-refus.png"), animations: "disabled" });
+	await saveScreenshot(error, testInfo, "transfert-refus.png");
 	await error.getByRole("button", { name: "OK", exact: true }).click();
 	for (const user of [active, inactive]) {
 		expect((await request.head(`/api/users/${user.name}`)).status()).toBe(404);
@@ -249,7 +227,7 @@ test("transfert : refus local et serveur, interruption réseau et reprise sur pl
 	await confirmImport(page);
 	await expect(error).toContainText("Entrée n° 2 : Compte invalide. Aucun compte n’a été modifié.");
 	await expect(error).not.toContainText("../avatar");
-	await error.screenshot({ path: testInfo.outputPath("transfert-entree-invalide.png"), animations: "disabled" });
+	await saveScreenshot(error, testInfo, "transfert-entree-invalide.png");
 	await error.getByRole("button", { name: "OK", exact: true }).click();
 
 	await page.route(`**${importPath}`, async route => {
@@ -262,7 +240,7 @@ test("transfert : refus local et serveur, interruption réseau et reprise sur pl
 	await expect(error).toContainText(/Vérifiez la liste des utilisateurs avant toute nouvelle tentative/);
 	await expect(error).not.toContainText(secret);
 	await expect(error).not.toContainText("Aucun compte n’a été modifié");
-	await error.screenshot({ path: testInfo.outputPath("transfert-reponse-perdue.png"), animations: "disabled" });
+	await saveScreenshot(error, testInfo, "transfert-reponse-perdue.png");
 	await error.getByRole("button", { name: "OK", exact: true }).click();
 	await expect(page.getByRole("button", { name: "Importer les comptes" })).toBeDisabled();
 	expect((await request.head(`/api/users/${active.name}`)).status()).toBe(204);
@@ -311,7 +289,7 @@ test("remplacement : vrai téléchargement, confirmation distincte et échecs sa
 	const replace = page.getByRole("button", { name: "Remplacer les comptes", exact: true });
 	await expect(replace).toBeDisabled();
 	await expect(page.getByText(/Par défaut, seuls les comptes manquants/)).toBeInViewport();
-	await page.screenshot({ path: testInfo.outputPath("remplacement-defaut.png"), animations: "disabled" });
+	await saveScreenshot(page, testInfo, "remplacement-defaut.png");
 
 	await selectFile(page, downloadedFile);
 	await expect(page.getByText(downloadedFile.name, { exact: true })).toBeVisible();
@@ -322,7 +300,7 @@ test("remplacement : vrai téléchargement, confirmation distincte et échecs sa
 	await expect(dialog).toContainText(/absents du fichier seront supprimés et ceux de même login seront remplacés/);
 	await expect(dialog.getByText("Exportez d’abord les comptes de destination.")).toBeInViewport();
 	await expect(confirmReplace).toBeInViewport();
-	await page.screenshot({ path: testInfo.outputPath("remplacement-confirmation.png"), animations: "disabled" });
+	await saveScreenshot(page, testInfo, "remplacement-confirmation.png");
 	await dialog.getByRole("button", { name: "Annuler" }).click();
 	await expect(dialog).not.toBeVisible();
 	expect(calls).toEqual([]);
@@ -351,7 +329,7 @@ test("remplacement : vrai téléchargement, confirmation distincte et échecs sa
 	await confirmReplace.click();
 	const result = page.getByRole("status").filter({ hasText: "Comptes retirés : 2 · Comptes importés : 3" });
 	await expect(result).toBeInViewport();
-	await page.screenshot({ path: testInfo.outputPath("remplacement-bilan.png"), animations: "disabled" });
+	await saveScreenshot(page, testInfo, "remplacement-bilan.png");
 	expect(calls).toEqual(Array(2).fill({ mode: "replace", original: true }));
 	await openMenuEntry(page, "gestion des utilisateurs");
 	await expect(list.getByText("alice", { exact: true })).toBeVisible();
@@ -381,7 +359,7 @@ test("remplacement : vrai téléchargement, confirmation distincte et échecs sa
 	await confirmReplace.click();
 	await expect(error).toContainText(/Remplacement refusé : le fichier doit contenir au moins un compte autre que l’administrateur/);
 	await expect(error).toContainText("Aucun compte n’a été modifié.");
-	await error.screenshot({ path: testInfo.outputPath("remplacement-refuse.png"), animations: "disabled" });
+	await saveScreenshot(error, testInfo, "remplacement-refuse.png");
 	await error.getByRole("button", { name: "OK", exact: true }).click();
 	expect(isDeepStrictEqual(await readUsers(), replaced), "Comptes inchangés après le refus").toBe(true);
 
@@ -395,7 +373,7 @@ test("remplacement : vrai téléchargement, confirmation distincte et échecs sa
 		await expect(error).not.toContainText("Aucun compte n’a été modifié.");
 		await expect(error).not.toContainText(alice.password);
 		await expect(error).not.toContainText("Échec de synchronisation injecté");
-		await error.screenshot({ path: testInfo.outputPath("remplacement-durabilite.png"), animations: "disabled" });
+		await saveScreenshot(error, testInfo, "remplacement-durabilite.png");
 		await error.getByRole("button", { name: "OK", exact: true }).click();
 		await expect(replace).toBeDisabled();
 	} finally {

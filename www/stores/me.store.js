@@ -1,7 +1,8 @@
 import { callApiBackend } from "../common/call-api-backend.js";
 import { reactive } from "vue";
 
-import { eventBus, eventName } from "../eventBus.js";
+// Une seule lecture par démarrage, partagée entre la garde et Profile.
+let profileRequest;
 
 const meStore = {
 	state: reactive({
@@ -14,15 +15,11 @@ const meStore = {
 	get isAdmin() {
 		return this.state.me.is_admin;
 	},
-	async loadMe() {
-		try {
-			const { data } = await callApiBackend({ method: "get", url: "/api/users/me" });
-			this.state.me = data;
-		} catch (error) {
-			eventBus.emit(eventName.ERROR, {
-				message: "Impossible de récupérer les informations de l'api (/api/users/me)", error,
-			});
-		}
+	ensureLoaded() {
+		profileRequest ??= callApiBackend({ url: "/api/users/me" })
+			.then(({ data }) => { this.state.me = data; })
+			.catch(error => ({ error }));
+		return profileRequest;
 	},
 };
 

@@ -35,6 +35,43 @@ paths:
         200:
           $ref: "responses.yml#/movie_list"
 
+  /{movie_id}/details:
+    parameters:
+      - $ref: "parameters.yml#/movie_id"
+    get:
+      tags: [ movies ]
+      summary: Informations cinéma pour la fiche d'un film
+      description: >-
+        Accessible à tout utilisateur authentifié. Le serveur recherche le film
+        dans le catalogue et demande ses informations à TMDB avec la langue
+        fr-FR. Les champs absents restent présents avec une valeur nulle ou une
+        liste de genres vide. Les données locales restent accessibles dans
+        la liste des films.
+      responses:
+        200:
+          $ref: "responses.yml#/movie_details"
+        401:
+          description: Identifiants absents ou invalides
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+        404:
+          description: Film absent du catalogue (movie_not_found) ou inconnu de TMDB (tmdb_movie_not_found)
+          content: &movie_details_error
+            application/json:
+              schema:
+                $ref: "schemas.yml#/movie_details_error"
+        502:
+          description: Échec de la requête TMDB ou réponse inexploitable (tmdb_request_failed)
+          content: *movie_details_error
+        503:
+          description: Clé API TMDB absente, vide ou laissée à sa valeur par défaut (tmdb_not_configured)
+          content: *movie_details_error
+        504:
+          description: Délai de 5 secondes dépassé lors de la requête TMDB ou de la lecture de sa réponse (tmdb_timeout)
+          content: *movie_details_error
+
   /{movie_id}/download:
     summary: Téléchargement d'un film
     description: Permet le téléchargement d'un film

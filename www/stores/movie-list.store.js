@@ -23,7 +23,6 @@ const movieListStore = {
 		get pageSize() { return configurationStore.getValue("pageSize", 30); },
 		apiUrl: "api/movies",
 		apiMethod: "get",
-
 	},
 	state: reactive({
 		page: 1,
@@ -32,6 +31,22 @@ const movieListStore = {
 		movies: [],
 		loading: false,
 	}),
+	/** @param {string} movieId */
+	downloadUrl(movieId) {
+		return `/${this.configuration.apiUrl}/${movieId}/download`;
+	},
+	/** @param {string} movieId */
+	streamUrl(movieId) {
+		return `/${this.configuration.apiUrl}/${movieId}/stream`;
+	},
+	/** @param {string} movieId */
+	viewingUrl(movieId) {
+		return `/${this.configuration.apiUrl}/${movieId}/viewing`;
+	},
+	/** @param {string} movieId */
+	detailsUrl(movieId) {
+		return `/${this.configuration.apiUrl}/${movieId}/details`;
+	},
 	/** Charge la page suivante, sauf pendant loading ou si la dernière page est atteinte. */
 	async nextPage() {
 		if (this.state.loading || this.state.page >= this.state.totalPages) {

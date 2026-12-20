@@ -19,7 +19,6 @@ export function routerFactory({ usersStore, statisticsStore }) {
 		response.set("Cache-Control", "no-store");
 		const users = usersStore.exportUsers();
 		const date = new Date().toISOString().slice(0, 10);
-		// Le client exige que le nom du fichier soit entre guillemets.
 		response.set("Content-Disposition", `attachment; filename="filmotheque-utilisateurs-${date}.json"`)
 			.json({ format: "filmotheque-users", version: 1, users });
 	});

@@ -34,14 +34,26 @@ export class LoadConfiguration {
 				USER_FILE: "storage.usersFile",
 				LOGS_LEVEL: "logs.level",
 				LOGS_FILE: "logs.file",
+				TMDB_API_KEY: "tmdb.apiKey",
 			},
 		});
-		await configLoader.load(layers);
+		try {
+			await configLoader.load(layers);
+		} catch (error) {
+			if (error.type !== "layer") {
+				throw error;
+			}
+		}
 
 		if (configLoader.hasLayersInError()) {
-			const error = new Error("Le chargement de la configuration à rencontrer une erreur");
-			error.cause = configLoader.getLayersInError();
-			throw error;
+			// Le diagnostic détaillé du parseur peut reproduire une ligne du fichier d’instance.
+			const messages = configLoader.getLayersInError().map(({ error }) => error.message);
+			throw new Error("Le chargement de la configuration a rencontré une erreur", { cause: messages });
+		}
+
+		const apiKey = configLoader.getValue("tmdb.apiKey");
+		if (apiKey !== undefined && typeof apiKey !== "string") {
+			throw new TypeError("tmdb.apiKey doit être une chaîne de caractères");
 		}
 
 		return configLoader;

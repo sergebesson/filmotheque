@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { saveScreenshot } from "./screenshot.js";
 
 test("catalogue vide : accueil, recherche et chargement complet sans erreur", async ({ page, request }, testInfo) => {
 	const errors = [];
@@ -19,5 +20,5 @@ test("catalogue vide : accueil, recherche et chargement complet sans erreur", as
 	await expect(page.getByText("Aucun film", { exact: true })).toBeVisible();
 	await expect(page.getByRole("dialog", { name: "ERREUR", exact: true })).toHaveCount(0);
 	expect(errors).toEqual([]);
-	await page.screenshot({ path: testInfo.outputPath("catalogue-vide.png"), animations: "disabled" });
+	await saveScreenshot(page, testInfo, "catalogue-vide.png");
 });
