@@ -26,6 +26,7 @@ la protection des données, la restauration et le retour au stockage JSON.
     - [Structure de la page](#structure-de-la-page)
     - [Les stores](#les-stores-1)
     - [Installation et démarrage](#installation-et-démarrage)
+    - [Clé API TMDB](#clé-api-tmdb)
     - [Déploiement d’une révision](#déploiement-dune-révision)
     - [Vérifications](#vérifications)
 
@@ -77,6 +78,13 @@ Pour cela voici les actions qu'il effectue :
     * gestion des erreurs
 1. Lancement du serveur
 1. Gestion de l'arrêt HTTP puis de LMDB sur SIGINT et SIGTERM ; SIGUSR1 redémarre seulement HTTP
+
+#### Chargement des statistiques
+
+Si la fenêtre est trop basse pour afficher l’en-tête du tableau et l’espace réservé
+à l’indicateur de chargement, le premier chargement de l’onglet actif peut être différé.
+Il suffit d’agrandir la fenêtre jusqu’à ce que ces deux éléments tiennent dans la liste.
+Le chargement démarre alors automatiquement, sans avoir à actualiser la page.
 
 #### Les stores
 
@@ -145,8 +153,9 @@ Le serveur sert uniquement le client compilé dans `www/dist`.
 Le client utilise Vue 3, Vue Router 5, Vuetify et Vuelidate 2, avec des composants
 `.vue` compilés par Vite. Les templates ne sont plus compilés dans le navigateur.
 L'Options API (`data`, `computed`, `watch`, `methods`) est conservée. Les styles
-propres aux composants sont dans leurs `.vue` ; les styles communs restent dans
-`modules/filmotheque/filmotheque.css`.
+propres à chaque composant figurent dans son fichier `.vue`. Le bloc `<style>`
+du composant racine [filmotheque.vue](www/modules/filmotheque/filmotheque.vue)
+regroupe la palette et les styles communs.
 
 #### L'arborescence des sources
 
@@ -240,9 +249,34 @@ est refusé sans vider la base. L’import différentiel n’est pas implément�
 Les anciens liens de téléchargement JSON ne sont pas repris.
 Les redémarrages conservent le catalogue LMDB existant.
 
+**« Tout charger » — limite acceptée (REV-01).** Ce bouton réservé à l’administrateur
+utilise le nombre de films obtenu à l’ouverture de l’application. Si ce nombre
+est indisponible ou si un import a augmenté la taille du catalogue depuis,
+la pagination peut omettre certains films ou afficher des doublons.
+Comme seul l’administrateur peut lancer l’import, cette limite est acceptée
+pour éviter une requête supplémentaire. Après un import, recharger la page
+et attendre que le nombre de films apparaisse dans le titre de l’onglet
+avant de cliquer sur « Tout charger ».
+
 Dans un deuxième terminal, `npm run build:watch` reconstruit le client à chaque
 modification. Recharger le navigateur pour voir le résultat ; aucun autre serveur
 web n'est nécessaire. Les URL avec hash (`#/movies`, `#/users/list`, etc.) sont conservées.
+
+#### Clé API TMDB
+
+Pour les informations TMDB de la fiche film, renseigner la clé API v3 dans
+`tmdb.apiKey` dans le fichier JSON ou YAML de l’instance, conservé hors du dépôt.
+La valeur « à définir » dans la configuration par défaut sert de repère.
+La variable d’environnement `TMDB_API_KEY` du processus serveur est prioritaire
+sur le fichier. Redémarrer le processus après une modification.
+
+Ce réglage est facultatif. Pour un film du catalogue, la route authentifiée
+`GET /api/movies/{movie_id}/details` répond 503 si la clé est absente, vide
+ou vaut « à définir ». Le serveur démarre et la liste Films, le téléchargement et le
+streaming restent accessibles. Le réglage est réservé au serveur, à l’écart
+de la configuration envoyée au navigateur et des journaux.
+
+[Authentification de l’API TMDB](https://developer.themoviedb.org/docs/authentication-application)
 
 #### Déploiement d’une révision
 
@@ -424,6 +458,7 @@ opération ne répare pas les documents des comptes eux-mêmes.
 
 ```sh
 npm run lint
+# Si aucun Chromium système ou personnalisé n’est disponible
 npx --prefix www playwright install chromium
 npm test
 ```
@@ -453,50 +488,44 @@ Le binaire `node` vient du `PATH`. Ouvrir l'éditeur depuis un environnement Nod
 (après `nvm use`), puis redémarrer son serveur ESLint si l'éditeur était déjà lancé
 avec un autre Node. Aucune CI ni correction automatique à l'enregistrement n'est activée.
 
-Le contrôle de types **ciblé sur la recherche** se lance séparément sous Node 24 :
+Depuis la racine du dépôt, sous Node 24, lancer les contrôles TypeScript du serveur et du client avec la commande suivante.
 
-```sh copy Copy Search Typecheck
-npm run typecheck:search
+```sh
+npm run typecheck
 ```
 
+Pour vérifier un seul périmètre, utiliser `npm run typecheck:server` ou
+`npm run typecheck:client`. Depuis `www/`, `npm run typecheck` vérifie uniquement le client.
+
+Le contrôle client couvre `www/common`, `www/services`, `www/stores` et la recherche.
 Il utilise TypeScript **6.0.3** et les versions verrouillées de `vue-tsc` et
 `@types/lodash` installées par `npm run client:install`. TypeScript 7 n'est pas
 utilisé : son compilateur natif ne fournit pas l'API attendue par `vue-tsc` 3.3.14.
 Ce contrôle n'est appelé ni par `npm test`, ni par le build ou le lint, et n'active
 aucune CI. Il n'émet aucun fichier JavaScript.
 
-`www/tsconfig.search.json` énumère trois entrées : le store de films,
-`search.vue` (script et expressions du template), et
-`tests/search-contract.check.js`. Ce dernier vérifie que le vrai store satisfait
-le contrat de recherche et que son action renvoie `Promise<void>` ; ce n'est
-pas un scénario Playwright ni un module chargé par l'application. Les annotations
-restent en JavaScript/JSDoc, sans conversion TypeScript ou Composition API.
+`www/tsconfig.json` inclut les fichiers JavaScript de ces trois répertoires,
+`search.vue` (script et expressions du template) et `tests/search-contract.check.js`.
+Ce dernier vérifie que le store des films respecte le contrat de recherche et que
+son action renvoie `Promise<void>`. Il ne s’exécute ni dans Playwright ni dans
+l’application. Pour consulter la liste des fichiers chargés, y compris les
+déclarations des dépendances, utiliser la commande suivante.
 
-Les imports HTTP, bus d'événements, configuration et infos sont chargés pour
-leurs types/signatures, **sans contrôle de leurs corps**. L'inventaire observé
-est de sept sources et 88 déclarations, pas de 95 fichiers applicatifs vérifiés.
-Pour voir le graphe effectivement chargé après une évolution :
-
-```sh copy Copy Search Typecheck Graph
-npm --prefix www run typecheck:search -- --listFilesOnly
+```sh copy Copy Client Typecheck Graph
+npm --prefix www run typecheck -- --listFilesOnly
 ```
 
-Le périmètre est activé par `@ts-check` avec `checkJs: false` ; `strict: true`
-et `noImplicitAny: true` sont activés, et `skipLibCheck: true` ne revalide pas les
-déclarations des dépendances. Des types `any` restent possibles, notamment sur
-les paramètres de watchers et les réponses JSON. Le contexte `this` local déclaré
-en JSDoc doit rester cohérent avec le composant ; il ne vérifie pas son cycle de vie.
-Les paramètres HTTP de la recherche déclarent `search` facultatif ; seule la forme
-`{number_of_movies?: number}` des informations utilisées par le store films est
-précisée, pour conserver leur état initial vide. Ce n'est pas une validation du JSON.
-Les clés textuelles des watchers, les props des composants globaux (dont Spinner),
-le câblage de la toolbar, Vuetify et les autres consommateurs ne sont pas couverts.
-Ce garde-fou ne valide ni les réponses réseau, ni le succès HTTP, ni la concurrence.
-Les tests de comportement restent nécessaires.
+Les fichiers JavaScript contrôlés commencent par `// @ts-check` et utilisent
+JSDoc. Ajouter cette directive aux nouveaux fichiers des trois répertoires.
+Avec `checkJs: false`, les autres fichiers JavaScript importés sans directive
+fournissent leurs signatures sans contrôle de leur corps. Le mode strict et
+`noImplicitAny` sont activés. `skipLibCheck` exclut la vérification des déclarations
+des dépendances.
 
-Cette configuration dédiée est choisie par la commande avec `--project` ; elle
-n'est pas automatiquement sélectionnée par VS Code comme un `jsconfig.json` ou
-`tsconfig.json`. L'alignement du projet actif de l'éditeur n'est pas configuré ici.
+Le transport expose le corps des réponses sous le type `unknown`. Les services
+décrivent les données attendues d’après les schémas OpenAPI du serveur.
+Ces annotations ne valident pas le JSON reçu à l’exécution. Le contrôle ne couvre
+pas les autres composants Vue, les clés textuelles des watchers ni la concurrence.
 
 `npm test` compile le client, lance les tests serveur LMDB, puis les suites
 Playwright ordinaires, catalogue vide et transfert des utilisateurs, successivement.
@@ -513,22 +542,58 @@ les parcours films et utilisateurs sans utiliser les données de `data`. Le port
 ces tests contre l'application normale de `npm start` sur 8080. Les deux serveurs
 servent toutefois le même `www/dist`, reconstruit par `npm test`.
 
+Sous Linux, la suite principale et la suite de transfert exécutent chacune
+les profils `desktop` et `mobile` en parallèle avec un worker par profil. Chaque profil démarre son propre
+serveur sur le port 4173 (`localhost` et `127.0.0.2`, respectivement), avec
+sa propre base LMDB, ses films et ses compteurs. Si la seconde adresse locale
+est indisponible, lancer `PLAYWRIGHT_SERIAL=true npm test` pour retrouver
+l’exécution séquentielle sur `localhost`. Ce mode est utilisé par défaut hors
+Linux. La suite du catalogue vide reste séquentielle.
+
 La suite du transfert démarre successivement une source et une destination LMDB
 distinctes pour chaque profil Playwright. Le JSON de test est supprimé après
 lecture et les traces réseau de cette suite sont désactivées.
 
-Pour utiliser le Chromium déjà installé sur ce runner plutôt que le télécharger :
+Les trois suites Playwright utilisent automatiquement `/usr/bin/chromium` si ce
+fichier est exécutable, y compris lorsqu’elles sont lancées séparément avec
+`npm run test:client`, `npm run test:client:empty` ou `npm run test:client:transfer`.
+Sinon, Playwright utilise son propre navigateur. Un chemin fourni
+dans `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` reste prioritaire pour les trois suites.
 
 ```sh
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm test
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/chromium/chrome npm test
 ```
 
 Les projets `desktop` (1280 × 800) et `mobile` (390 × 844, `isMobile` et tactile)
 utilisent tous les deux **Chromium**. Ce n'est ni Safari/iOS, ni Firefox, ni un
 appareil physique. Les parcours navigateur, y compris le lecteur non administrateur,
 utilisent la page du projet ; le lecteur surcharge seulement l'authentification.
-Les tests HTTP, stores et configuration s'exécutent dans Node avec `fetch` simulé :
-leur répétition sous les deux projets ne vérifie pas un rendu mobile.
+Le projet `desktop` exécute une seule fois les tests sans navigateur. Les tests
+HTTP, stores et configuration simulent `fetch` dans Node. Les tests de diffusion
+vidéo interrogent le serveur de fixtures.
+Les variantes de versions du flash, de fuseaux horaires et de noms d'utilisateurs
+COR-02 sont toutes couvertes sur ordinateur. Sur mobile, Playwright conserve
+une ouverture du flash, une mise à jour sans ouverture, le fuseau Europe/Paris
+et un nom contenant `%23`. Le projet mobile exclut les cas marqués `@desktopOnly`.
+COR-02 vérifie la recherche, l’avatar, le lien et le rechargement pour chaque nom.
+Les noms contenant `#` et `%23` suivent aussi le parcours complet de création,
+de modification et de suppression. Pour les erreurs de contrôle du nom et de
+chargement du détail, la reprise est vérifiée avec une erreur JSON sur les deux
+profils et avec les erreurs HTML et réseau sur ordinateur.
+
+Pour enregistrer les captures d’écran prévues à chaque étape des scénarios,
+lancer `SCREENSHOTS=true npm test`. Par défaut, Playwright conserve les captures
+automatiques en cas d’échec uniquement. La suite de transfert garde les captures
+automatiques et les traces désactivées pour protéger les mots de passe, même
+avec `SCREENSHOTS=true`. Seules les captures explicitement prévues par cette
+suite sont alors enregistrées. Les captures peuvent contenir des données de test.
+
+Le rapport Playwright affiche la durée de chaque scénario. Pour mesurer la durée
+totale, compilation et tests serveur compris, lancer `time npm test` sous Bash.
+Les traces Playwright sont désactivées par défaut. Avec `TRACE=true npm test`,
+Playwright enregistre les traces et conserve celles des tests en échec pour la
+suite principale et le catalogue vide. La suite de transfert les désactive
+même avec `TRACE=true` pour protéger les mots de passe.
 
 Dans `client.spec.js`, une fixture automatique surveille les exceptions JavaScript
 non interceptées de toutes les pages du contexte, avant navigation et jusqu'à la
@@ -545,7 +610,7 @@ est neutralisé dans les parcours ordinaires par `last_version = '999.0.0'` ; de
 scénarios dédiés vérifient sa politique de versions major/minor, l’exclusion des
 patchs, sa persistance et son ouverture manuelle. La priorité de requêtes réordonnées
 n'est pas garantie par cette suite. Hors du contrat de recherche contrôlé séparément par
-`typecheck:search`, les commentaires de contrats ne sont pas vérifiés par un outil
+`typecheck:client`, les commentaires de contrats ne sont pas vérifiés par un outil
 de typage.
 
 La compilation et les résultats des tests ne sont pas versionnés. Après une

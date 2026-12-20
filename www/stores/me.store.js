@@ -1,10 +1,14 @@
-import { callApiBackend } from "../common/call-api-backend.js";
+// @ts-check
+import { userService } from "../services/user.service.js";
 import { reactive } from "vue";
 
-import { eventBus, eventName } from "../eventBus.js";
+// Une seule lecture par démarrage, partagée entre la garde et Profile.
+/** @type {Promise<void | {error: unknown}> | undefined} */
+let profileRequest;
 
 const meStore = {
 	state: reactive({
+		/** @type {Partial<import("../services/user.service.js").Profile>} */
 		me: {},
 	}),
 
@@ -14,15 +18,11 @@ const meStore = {
 	get isAdmin() {
 		return this.state.me.is_admin;
 	},
-	async loadMe() {
-		try {
-			const { data } = await callApiBackend({ method: "get", url: "/api/users/me" });
-			this.state.me = data;
-		} catch (error) {
-			eventBus.emit(eventName.ERROR, {
-				message: "Impossible de récupérer les informations de l'api (/api/users/me)", error,
-			});
-		}
+	ensureLoaded() {
+		profileRequest ??= userService.getMe()
+			.then(data => { this.state.me = data; })
+			.catch(error => ({ error }));
+		return profileRequest;
 	},
 };
 

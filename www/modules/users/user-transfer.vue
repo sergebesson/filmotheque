@@ -1,8 +1,7 @@
 <script>
 import { VAlert, VTab, VTabs, VTabsWindow, VTabsWindowItem } from "vuetify/components";
-import { callApiBackend } from "../../common/call-api-backend.js";
+import { userService } from "../../services/user.service.js";
 import { eventBus, eventName } from "../../eventBus.js";
-import { meStore } from "../../stores/me.store.js";
 import { userListStore } from "../../stores/user-list.store.js";
 
 const maxFileSize = 100 * 1024;
@@ -48,46 +47,15 @@ export default {
 	components: { VAlert, VTab, VTabs, VTabsWindow, VTabsWindowItem },
 	beforeRouteLeave() { return !this.busy; },
 	data: () => ({
-		meStore, tab: "export", file: null, accountCount: 0, fileError: "", confirm: false, replace: false, busy: "", result: null,
+		exportUrl: userService.exportUrl,
+		tab: "export", file: null, accountCount: 0, fileError: "", confirm: false, replace: false, busy: "", result: null,
 	}),
 	computed: {
-		accessState() {
-			if (!this.meStore.name) { return "unknown"; }
-			return this.meStore.isAdmin === true ? "allowed" : "denied";
-		},
 		confirmationTitle() {
 			return this.replace ? "Confirmer le remplacement" : "Confirmer l’import";
 		},
 	},
-	watch: {
-		accessState: {
-			immediate: true,
-			handler(state) { if (state === "denied") { this.$router.replace({ name: "movies" }); } },
-		},
-	},
 	methods: {
-		async download() {
-			if (this.busy) { return; }
-			this.busy = "export";
-			try {
-				const { data, headers } = await callApiBackend({
-					url: "/api/users/admin/export", download: true, validateStatus: status => status === 200,
-				});
-				const filename = /^attachment;\s*filename="(filmotheque-utilisateurs-\d{4}-\d{2}-\d{2}\.json)"$/i
-					.exec(headers.get("content-disposition"))?.[1];
-				if (!filename || !data.size || !/^application\/json(?:\s*;|$)/i.test(data.type)) {
-					throw new Error();
-				}
-				const url = URL.createObjectURL(data);
-				const link = Object.assign(document.createElement("a"), { href: url, download: filename });
-				try { link.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-			} catch (error) {
-				showTransferError(error?.response?.status === 401 ? "Le transfert est réservé à l’administrateur." :
-					"Impossible de télécharger le fichier des utilisateurs. Aucun fichier n’a été téléchargé.");
-			} finally {
-				this.busy = "";
-			}
-		},
 		async selectFile(event) {
 			const file = event.target.files[0];
 			event.target.value = "";
@@ -123,11 +91,7 @@ export default {
 			this.confirm = false;
 
 			try {
-				const { data } = await callApiBackend({
-					method: "post", url: "/api/users/admin/import", jsonFile: this.file,
-					params: replace ? { mode: "replace" } : {},
-				});
-
+				const data = await userService.importUsers(this.file, replace);
 				const { number_imported: imported, number_skipped: skipped, number_removed: removed } = data ?? {};
 				const counts = replace ? [imported, removed] : [imported, skipped];
 				if (!counts.every(count => Number.isInteger(count) && count >= 0) ||
@@ -148,7 +112,7 @@ export default {
 </script>
 
 <template>
-	<section v-if="accessState === 'allowed'" class="user-transfer" aria-label="Import / export des utilisateurs">
+	<section class="user-transfer" aria-label="Import / export des utilisateurs">
 		<v-tabs v-model="tab" color="primary" aria-label="Transfert des utilisateurs">
 			<v-tab value="export" :disabled="!!busy" prepend-icon="download">Exporter</v-tab>
 			<v-tab value="import" :disabled="!!busy" prepend-icon="upload">Importer</v-tab>
@@ -161,7 +125,7 @@ export default {
 				<v-alert variant="tonal" type="warning" title="Fichier confidentiel">
 					Le JSON contient les mots de passe en clair. Utilisez HTTPS hors développement local et conservez le fichier sur un support privé chiffré.
 				</v-alert>
-				<v-btn color="primary" variant="flat" prepend-icon="download" :disabled="!!busy" :loading="busy === 'export'" @click="download">
+				<v-btn color="primary" variant="flat" prepend-icon="download" :disabled="!!busy" :href="exportUrl">
 					Télécharger le JSON
 				</v-btn>
 			</v-tabs-window-item>

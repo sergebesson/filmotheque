@@ -1,6 +1,6 @@
 {
 	"name": "@sbesson/filmotheque-client",
-	"version": "2.2.0",
+	"version": "2.3.0",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -8,7 +8,7 @@
 		"build:watch": "vite build --watch",
 		"preview": "vite preview --host 127.0.0.1",
 		"lint": "eslint . --ext .js,.vue",
-		"typecheck:search": "vue-tsc --project tsconfig.search.json",
+		"typecheck": "vue-tsc --project tsconfig.json",
 		"test": "playwright test",
 		"test:empty": "playwright test --config=playwright.empty.config.js"
 	},

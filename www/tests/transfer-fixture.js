@@ -58,9 +58,9 @@ if (import.meta.main) {
 	let restoreIndexWrite;
 	let restoreFlush;
 	const commands = {
-		async start({ directory, options: { movieCount, transferSource } }) {
+		async start({ directory, options: { movieCount, transferSource, mobile } }) {
 			server = await startFixture(directory, {
-				movieCount,
+				movieCount, mobile,
 				selectUsers: transferSource ? users => users.filter(user => user.name !== "bruno").map(user => user.name === "alice" ?
 					{ ...user, pseudo: "Alice source", password: "fixture-alice-source" } : { ...user, description: "Admin source" })
 					.concat(active, inactive) : undefined,

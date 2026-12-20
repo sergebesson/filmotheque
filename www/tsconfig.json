@@ -12,5 +12,6 @@
 		"skipLibCheck": true,
 		"types": []
 	},
-	"files": ["stores/movie-list.store.js", "modules/common/search/search.vue", "tests/search-contract.check.js"]
+	"include": ["common/**/*.js", "services/**/*.js", "stores/**/*.js"],
+	"files": ["modules/common/search/search.vue", "tests/search-contract.check.js"]
 }

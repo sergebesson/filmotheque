@@ -1,106 +1,104 @@
 // @ts-check
-import { callApiBackend } from "../common/call-api-backend.js";
-import { reactive } from "vue";
-
-import { eventBus, eventName } from "../eventBus.js";
-import { configurationStore } from "./configuration.store.js";
+import { movieService } from "../services/movie.service.js";
 import { infosStore } from "./infos.store.js";
+import { AbstractListStore } from "./abstract-list.store.js";
 
-/**
- * @typedef {object} SearchList
- * @property {{search: string, loading: boolean}} state
- * @property {(search: string) => Promise<void>} setSearch
- */
+/** @typedef {import("../services/movie.service.js").Movie} Movie */
+/** @typedef {import("../services/movie.service.js").MoviePage} MoviePage */
+/** @typedef {{movies: Movie[], selectedMovie: Movie | null, detailOpened: boolean}} MovieState */
 
-/**
- * Singleton de liste : lectures réactives dans state, configuration dans configuration.
- * Les consommateurs écrivent via les actions, jamais directement dans state.
- * Toutes les actions renvoient Promise<void> ; les erreurs HTTP sont affichées via ERROR
- * et consommées. Attendre une action n'implique ni succès ni priorité sur les autres requêtes.
- */
-const movieListStore = {
-	configuration: {
-		get pageSize() { return configurationStore.getValue("pageSize", 30); },
-		apiUrl: "api/movies",
-		apiMethod: "get",
+/** @extends {AbstractListStore<MoviePage, MovieState>} */
+class MovieListStore extends AbstractListStore {
+	constructor() {
+		super({ movies: [], selectedMovie: null, detailOpened: false });
+	}
 
-	},
-	state: reactive({
-		page: 1,
-		totalPages: 1,
-		search: "",
-		movies: [],
-		loading: false,
-	}),
-	/** Charge la page suivante, sauf pendant loading ou si la dernière page est atteinte. */
-	async nextPage() {
-		if (this.state.loading || this.state.page >= this.state.totalPages) {
-			return;
-		}
-		await this.getMovies(this.state.page + 1);
-	},
-	/** @param {string} search Texte de recherche ; "" efface le filtre et recharge la page 1. */
-	async setSearch(search) {
-		this.state.search = search;
-		await this.getMovies();
-	},
+	/** @override */
+	get errorMessage() { return "Impossible de récupérer la liste des films"; }
 
-	/** Remplace les films en page 1, concatène les pages suivantes ; conserve le filtre courant. */
-	async getMovies(page = 1) {
-		try {
-			this.state.loading = true;
-			/** @type {{page_size: number, page: number, sort: string, search?: string}} */
-			const params = {
-				page_size: this.configuration.pageSize,
-				page,
-				sort: "date-added",
-			};
-			if (this.state.search !== "") {
-				params.search = this.state.search;
+	get loadingAtEnd() {
+		const { loading, movies, page, totalPages, selectedMovie } = this.state;
+		return loading && page < totalPages && selectedMovie === movies.at(-1);
+	}
+
+	/**
+	 * @override
+	 * @param {import("./abstract-list.store.js").ListQuery} params
+	 */
+	fetchPage(params) {
+		return movieService.getMovies({ ...params, sort: "date-added" });
+	}
+
+	/**
+	 * @override
+	 * @param {MoviePage} data
+	 */
+	applyPage(data) {
+		if (data.page === 1) { this.replaceMovies(data.movies); }
+		else { this.state.movies = this.state.movies.concat(data.movies); }
+	}
+
+	/** @override */
+	clearList() { this.replaceMovies([]); }
+
+	/** @param {Movie | null} movie */
+	selectMovie(movie) {
+		this.state.selectedMovie = movie;
+		if (!movie) { this.closeDetail(); }
+	}
+
+	openDetail() {
+		if (this.state.selectedMovie) { this.state.detailOpened = true; }
+	}
+
+	closeDetail() {
+		this.state.detailOpened = false;
+	}
+
+	nextSelectedMovie() {
+		if (this.moveSelection(1)) { return; }
+		const { movies, selectedMovie, page, search } = this.state;
+		if (!this.canLoadNextPage || !selectedMovie || selectedMovie._id !== movies.at(-1)?._id) { return; }
+		void this.nextPage().then(() => {
+			if (this.state.page === page + 1 && this.state.search === search &&
+				this.state.selectedMovie === selectedMovie) {
+				this.moveSelection(1);
 			}
-			const { search = "" } = params;
-			const { data } = await callApiBackend({
-				method: this.configuration.apiMethod, url: this.configuration.apiUrl, params,
-			});
-			if (search !== this.state.search) {
-				/* search a été modifié pendant la requête, on ne tient pas compte de cette requête
-				   et on reste en loading */
-				return;
-			}
-			this.state.page = data.page;
-			this.state.totalPages = data.total_pages;
-			this.state.movies =
-					this.state.page === 1 ? data.movies : this.state.movies.concat(data.movies);
-			this.state.loading = false;
-		} catch (error) {
-			this.state.loading = false;
-			eventBus.emit(eventName.ERROR, { message: "Impossible de récupérer la liste des films", error });
-		}
-	},
+		});
+	}
+
+	prevSelectedMovie() {
+		this.moveSelection(-1);
+	}
+
+	/**
+	 * L'API trie les films par date puis par titre, dans l'ordre des lignes affichées.
+	 * @param {1 | -1} offset
+	 */
+	moveSelection(offset) {
+		const { movies, selectedMovie } = this.state;
+		if (!selectedMovie) { return false; }
+		const index = movies.findIndex(movie => movie._id === selectedMovie._id);
+		if (index < 0) { return false; }
+		const movie = movies[index + offset];
+		if (!movie) { return false; }
+		this.selectMovie(movie);
+		return true;
+	}
+
+	/** @param {Movie[]} movies */
+	replaceMovies(movies) {
+		const id = this.state.selectedMovie?._id;
+		this.state.movies = movies;
+		this.selectMovie(movies.find(movie => movie._id === id) ?? movies[0] ?? null);
+	}
 
 	/** Vide immédiatement les films et la recherche, puis charge tous les films en une requête. */
 	async getAllMovies() {
-		try {
-			this.state.loading = true;
-			this.state.movies = [];
-			this.state.search = "";
-			const params = {
-				page_size: Math.max(1, infosStore.state.infos.number_of_movies ?? 0),
-				page: 1,
-				sort: "date-added",
-			};
-			const { data } = await callApiBackend({
-				method: this.configuration.apiMethod, url: this.configuration.apiUrl, params,
-			});
-			this.state.page = data.page;
-			this.state.totalPages = data.total_pages;
-			this.state.movies = data.movies;
-		} catch (error) {
-			eventBus.emit(eventName.ERROR, { message: "Impossible de récupérer la liste des films", error });
-		} finally {
-			this.state.loading = false;
-		}
-	},
-};
+		this.state.movies = [];
+		this.state.search = "";
+		await this.loadPage(1, Math.max(1, infosStore.state.infos.number_of_movies ?? 0));
+	}
+}
 
-export { movieListStore };
+export const movieListStore = new MovieListStore();

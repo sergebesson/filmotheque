@@ -1,80 +1,55 @@
-import { callApiBackend } from "../common/call-api-backend.js";
-import { reactive } from "vue";
+// @ts-check
+import { userService } from "../services/user.service.js";
+import { AbstractListStore } from "./abstract-list.store.js";
 
-import { eventBus, eventName } from "../eventBus.js";
-import { configurationStore } from "./configuration.store.js";
-
+/** @typedef {import("../services/user.service.js").UserPage & {refreshOnOpen: boolean}} UserPage */
 /**
- * Singleton de liste : lectures réactives dans state, configuration dans configuration.
- * Les consommateurs écrivent via les actions, jamais directement dans state.
- * Toutes les actions renvoient Promise<void>. Les lectures consomment les erreurs HTTP
- * via ERROR ; update les propage au parent, sans émission. Pas de garantie de priorité entre requêtes.
+ * @typedef {{
+ *   users: import("../services/user.service.js").UserDetail[],
+ *   updating: boolean,
+ *   updateFailed: boolean,
+ *   refreshOnOpen: boolean,
+ * }} UserState
  */
-const userListStore = {
-	configuration: {
-		get pageSize() { return configurationStore.getValue("pageSize", 30); },
-		apiUrl: "api/users",
-		apiMethod: "get",
-	},
-	state: reactive({
-		page: 1,
-		totalPages: 1,
-		search: "",
-		users: [],
-		loading: false,
-		updating: false,
-		updateFailed: false,
-		refreshOnOpen: false,
-	}),
-	invalidate() { this.state.refreshOnOpen = true; },
-	/** Charge la page suivante, sauf pendant loading ou si la dernière page est atteinte. */
-	async nextPage() {
-		if (this.state.loading || this.state.page >= this.state.totalPages) {
-			return;
-		}
-		await this.getUsers(this.state.page + 1);
-	},
-	/** @param {string} search Texte de recherche ; "" efface le filtre et recharge la page 1. */
-	async setSearch(search) {
-		this.state.search = search;
-		await this.getUsers();
-	},
 
-	/** Remplace les utilisateurs en page 1, concatène les pages suivantes ; conserve le filtre. */
-	async getUsers(page = 1) {
+/** @extends {AbstractListStore<UserPage, UserState>} */
+class UserListStore extends AbstractListStore {
+	constructor() {
+		super({ users: [], updating: false, updateFailed: false, refreshOnOpen: false });
+	}
+
+	/** @override */
+	get errorMessage() { return "Impossible de récupérer la liste des utilisateurs"; }
+
+	/**
+	 * @override
+	 * @param {import("./abstract-list.store.js").ListQuery} params
+	 */
+	async fetchPage(params) {
+		// Conserver une éventuelle invalidation survenue pendant la requête.
 		const { refreshOnOpen } = this.state;
-		try {
-			this.state.loading = true;
-			const params = {
-				page_size: this.configuration.pageSize,
-				page,
-			};
-			if (this.state.search !== "") {
-				params.search = this.state.search;
-			}
-			const { search = "" } = params;
-			const { data } = await callApiBackend({
-				method: this.configuration.apiMethod, url: this.configuration.apiUrl, params,
-			});
-			if (search !== this.state.search) {
-				/* La recherche a changé pendant la requête. On ignore la réponse.
-				   Le bloc finally remet loading à false. */
-				return;
-			}
-			this.state.page = data.page;
-			this.state.totalPages = data.total_pages;
-			this.state.users =
-					this.state.page === 1 ? data.users : this.state.users.concat(data.users);
-			if (this.state.page === 1) {
-				this.state.updateFailed = false;
-				if (refreshOnOpen) { this.state.refreshOnOpen = false; }
-			}
-		} catch (error) {
-			eventBus.emit(eventName.ERROR, { message: "Impossible de récupérer la liste des utilisateurs", error });
-		} finally {
-			this.state.loading = false;
+		const data = await userService.getUsers(params);
+		return { ...data, refreshOnOpen };
+	}
+
+	/**
+	 * @override
+	 * @param {UserPage} data
+	 */
+	applyPage(data) {
+		if (data.page === 1) {
+			this.state.users = data.users;
+			this.state.updateFailed = false;
+			if (data.refreshOnOpen) { this.state.refreshOnOpen = false; }
+		} else {
+			this.state.users = this.state.users.concat(data.users);
 		}
-	},
+	}
+
+	/** @override */
+	clearList() { this.state.users = []; }
+
+	invalidate() { this.state.refreshOnOpen = true; }
 
 	/**
 	 * Rafraîchit les pages déjà chargées après mutation. Rejette sans ERROR : users.vue
@@ -85,20 +60,13 @@ const userListStore = {
 	async update() {
 		this.state.updating = true;
 		try {
-			const params = {
-				page: 1,
-				page_size: this.state.page * this.configuration.pageSize,
-			};
-			if (this.state.search !== "") {
-				params.search = this.state.search;
-			}
-			const { data: { total_users: totalUsers, users } } = await callApiBackend({
-				method: this.configuration.apiMethod, url: this.configuration.apiUrl, params,
-			});
+			const { total_users: totalUsers, users } =
+				await this.fetchFilteredPage(1, this.state.page * this.pageSize);
 
-			this.state.page = Math.ceil(users.length / this.configuration.pageSize);
-			this.state.totalPages = Math.ceil(totalUsers / this.configuration.pageSize);
+			this.state.page = Math.ceil(users.length / this.pageSize);
+			this.state.totalPages = Math.ceil(totalUsers / this.pageSize);
 			this.state.users = users;
+			this.state.failed = false;
 			this.state.updateFailed = false;
 		} catch (error) {
 			this.state.updateFailed = true;
@@ -106,7 +74,7 @@ const userListStore = {
 		} finally {
 			this.state.updating = false;
 		}
-	},
-};
+	}
+}
 
-export { userListStore };
+export const userListStore = new UserListStore();

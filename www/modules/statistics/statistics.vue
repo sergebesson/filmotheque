@@ -1,7 +1,6 @@
 <script>
 import { VTab, VTabs } from "vuetify/components";
-import { meStore } from "../../stores/me.store.js";
-import { createStatisticsList } from "../../stores/statistics-list.js";
+import { createStatisticsListStore } from "../../stores/statistics-list.store.js";
 import { counters, formatCount } from "./counters.js";
 
 const tabs = [
@@ -12,35 +11,18 @@ const tabs = [
 export default {
 	components: { VTab, VTabs },
 	data: () => ({
-		meStore, tabs, counters, tab: "movies",
+		tabs, counters, tab: "movies",
 		lists: {
-			movies: createStatisticsList("movies", "themoviedb_id"),
-			users: createStatisticsList("users", "name"),
+			movies: createStatisticsListStore("movies", "themoviedb_id"),
+			users: createStatisticsListStore("users", "name"),
 		},
 	}),
-	computed: {
-		accessState() {
-			if (!this.meStore.name) { return "unknown"; }
-			return this.meStore.isAdmin === true ? "allowed" : "denied";
-		},
-		activeList() { return this.accessState === "allowed" ? this.lists[this.tab] : null; },
-	},
-	watch: {
-		accessState: {
-			immediate: true,
-			handler(state) { if (state === "denied") { this.$router.replace({ name: "movies" }); } },
-		},
-		activeList: {
-			immediate: true,
-			handler(list) { if (list && !list.state.started) { void list.nextPage(); } },
-		},
-	},
 	methods: { formatCount },
 };
 </script>
 
 <template>
-	<section v-if="accessState === 'allowed'" class="statistics-page" aria-labelledby="statistics-title">
+	<section class="statistics-page" aria-labelledby="statistics-title">
 		<header class="statistics-heading">
 			<h1 id="statistics-title">Statistiques</h1>
 			<p>Totaux cumulés des téléchargements et des visionnages</p>
@@ -58,50 +40,47 @@ export default {
 			class="statistics-panel" role="tabpanel" :aria-labelledby="'statistics-tab-' + item.id"
 		>
 			<infinite-list
-				v-if="lists[item.id].state.started" :store-list="lists[item.id]"
-				role="region" :aria-label="item.caption" tabindex="0"
+				:store-list="lists[item.id]"
+				table role="region" :aria-label="item.caption" tabindex="0"
 			>
-				<template #content>
-					<table class="statistics-table" :aria-label="item.caption">
-						<thead>
-							<tr>
-								<th scope="col">{{ item.heading }}</th>
-								<th v-for="counter in counters" :key="counter.key" scope="col" :aria-label="counter.label">
-									<v-tooltip location="bottom" open-on-focus open-on-click>
-										<template #activator="{ props }">
-											<button v-bind="props" class="statistics-counter-icon" type="button" :aria-label="counter.label">
-												<v-icon size="18" aria-hidden="true">{{ counter.icon }}</v-icon>
-											</button>
-										</template>
-										{{ counter.label }}
-									</v-tooltip>
-								</th>
-								<th scope="col" aria-sort="descending">
-									<span class="statistics-total-heading">Total <span aria-hidden="true">↓</span></span>
-								</th>
-							</tr>
-						</thead>
-						<transition-group name="infinite-list-transition" tag="tbody">
-							<tr v-for="row in lists[item.id].state.rows" :key="row[lists[item.id].idKey]">
-								<th v-if="item.id === 'movies'" scope="row">
-									<span class="statistics-name" :title="row.title">{{ row.title }}</span>
-								</th>
-								<th v-else scope="row">
-									<span class="statistics-account">
-										<avatar :name="row.name" size="var(--statistics-avatar-size)" aria-hidden="true" />
-										<span class="statistics-name" :title="row.pseudo">{{ row.pseudo }}</span>
-										<small class="statistics-name statistics-login" :title="row.name">{{ row.name }}</small>
-									</span>
-								</th>
-								<td v-for="counter in counters" :key="counter.key">{{ formatCount(row[counter.key]) }}</td>
-								<td>{{ formatCount(row.total) }}</td>
-							</tr>
-						</transition-group>
-					</table>
-					<div v-if="lists[item.id].state.failed" class="statistics-status">
-						<p role="alert">Impossible de charger les statistiques.</p>
-						<v-btn @click="lists[item.id].retry()">Réessayer</v-btn>
-					</div>
+				<template #header>
+					<thead>
+						<tr>
+							<th scope="col">{{ item.heading }}</th>
+							<th v-for="counter in counters" :key="counter.key" scope="col" :aria-label="counter.label">
+								<v-tooltip location="bottom" open-on-focus open-on-click>
+									<template #activator="{ props }">
+										<button v-bind="props" class="statistics-counter-icon" type="button" :aria-label="counter.label">
+											<v-icon size="18" aria-hidden="true">{{ counter.icon }}</v-icon>
+										</button>
+									</template>
+									{{ counter.label }}
+								</v-tooltip>
+							</th>
+							<th scope="col" aria-sort="descending">
+								<span class="statistics-total-heading">Total <span aria-hidden="true">↓</span></span>
+							</th>
+						</tr>
+					</thead>
+				</template>
+				<tr v-for="row in lists[item.id].state.rows" :key="row[lists[item.id].idKey]">
+					<th v-if="item.id === 'movies'" scope="row">
+						<span class="statistics-name" :title="row.title">{{ row.title }}</span>
+					</th>
+					<th v-else scope="row">
+						<span class="statistics-account">
+							<avatar :name="row.name" size="var(--statistics-avatar-size)" aria-hidden="true" />
+							<span class="statistics-name" :title="row.pseudo">{{ row.pseudo }}</span>
+							<small class="statistics-name statistics-login" :title="row.name">{{ row.name }}</small>
+						</span>
+					</th>
+					<td v-for="counter in counters" :key="counter.key">{{ formatCount(row[counter.key]) }}</td>
+					<td>{{ formatCount(row.total) }}</td>
+				</tr>
+				<template #footer>
+					<p v-if="lists[item.id].state.failed && !lists[item.id].state.rows.length" class="statistics-status" role="status">
+						Liste indisponible
+					</p>
 					<p v-else-if="lists[item.id].state.totalPages === 0" class="statistics-status" role="status">{{ item.empty }}</p>
 				</template>
 			</infinite-list>
@@ -132,13 +111,13 @@ export default {
 .statistics-tabs { flex: none; margin-inline: var(--statistics-gutter); }
 .statistics-panel { display: flex; flex: 1; min-height: 0; padding: 0 var(--statistics-gutter) 8px; }
 .statistics-panel .infinite-list { flex: 1; min-width: 0; scrollbar-gutter: stable; }
-.statistics-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
-.statistics-table th, .statistics-table td {
+.statistics-panel table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.statistics-panel table th, .statistics-panel table td {
 	padding: 10px var(--statistics-cell-padding);
 	border-bottom: 1px solid var(--statistics-divider);
-	text-align: right;
+	text-align: center;
 }
-.statistics-table thead th {
+.statistics-panel table thead th {
 	position: sticky;
 	top: 0;
 	z-index: 1;
@@ -147,26 +126,26 @@ export default {
 	font-weight: 500;
 	white-space: nowrap;
 }
-.statistics-table thead th:nth-child(2), .statistics-table thead th:nth-child(3) { width: 14%; }
-.statistics-table thead th:last-child { width: 16%; }
-.statistics-table th:first-child { text-align: left; }
-.statistics-table tbody th { font-weight: 400; }
-.statistics-table .infinite-list-transition-enter-active { transition: opacity .5s, transform .5s; }
-.statistics-table th:last-child, .statistics-table td:last-child { color: var(--filmotheque-primary); font-weight: 600; }
+.statistics-panel table thead th:nth-child(2), .statistics-panel table thead th:nth-child(3) { width: 14%; }
+.statistics-panel table thead th:last-child { width: 16%; }
+.statistics-panel table th:first-child { text-align: left; }
+.statistics-panel table tbody th { font-weight: 400; }
+.statistics-panel table th:last-child, .statistics-panel table td:last-child { color: var(--filmotheque-primary); font-weight: 600; }
 .statistics-counter-icon, .statistics-total-heading { display: inline-flex; align-items: center; gap: 4px; }
+.statistics-counter-icon { padding: 0; border: 0; background: transparent; color: inherit; }
 .statistics-account { display: flex; align-items: center; gap: 7px; }
 .statistics-account .v-avatar { flex: none; }
 .statistics-name { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .statistics-login { flex: none; max-width: 44%; color: var(--statistics-muted); font-size: 12px; }
 .statistics-status { padding: 10px var(--statistics-cell-padding); }
 @media (min-width: 760px) {
-	.statistics-table thead th:nth-child(2), .statistics-table thead th:nth-child(3) { width: 5rem; }
-	.statistics-table thead th:last-child { width: 5.5rem; }
+	.statistics-panel table thead th:nth-child(2), .statistics-panel table thead th:nth-child(3) { width: 5rem; }
+	.statistics-panel table thead th:last-child { width: 5.5rem; }
 }
 @media (max-width: 420px) {
 	.statistics-page { --statistics-avatar-size: 22px; }
 	.statistics-account { gap: 4px; }
-	.statistics-table thead th { font-size: 12px; }
-	.statistics-table thead th:last-child { width: 52px; }
+	.statistics-panel table thead th { font-size: 12px; }
+	.statistics-panel table thead th:last-child { width: 52px; padding-inline: 2px; }
 }
 </style>

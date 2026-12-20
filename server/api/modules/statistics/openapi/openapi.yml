@@ -62,6 +62,37 @@ paths:
                   status: { type: integer, enum: [ 401 ] }
                   error_description: { type: string, enum: [ Unauthorized ] }
 
+  /movies/{movie_id}:
+    get:
+      tags: [ statistics ]
+      summary: Totaux d’un film
+      description: >-
+        Compteurs cumulés du film dans Filmothèque, accessibles à tout utilisateur authentifié.
+        Un film du catalogue sans activité a deux compteurs à zéro.
+      parameters:
+        - $ref: "../../movies/openapi/parameters.yml#/movie_id"
+      responses:
+        200:
+          description: Totaux de téléchargement et de visionnage du film
+          headers: *no_store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ downloads, viewings ]
+                properties:
+                  downloads: *counter
+                  viewings: *counter
+        401:
+          description: Identifiants absents ou invalides
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+        404:
+          $ref: "../../movies/openapi/responses.yml#/movie_not_found"
+
   /users:
     get:
       tags: [ statistics, administration ]

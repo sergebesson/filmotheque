@@ -1,4 +1,6 @@
 <script>
+import { userService } from "../../services/user.service.js";
+
 export default {
 	props: {
 		name: { type: String, required: true },
@@ -6,12 +8,13 @@ export default {
 		tooltipDelay: { type: Number, default: 500 },
 		tooltipDirection: { type: String, default: "right" },
 	},
+	methods: { avatarUrl: userService.avatarUrl },
 };
 </script>
 
 <template>
 	<v-avatar :size="size">
-		<img :src="'/api/users/' + encodeURIComponent(name) + '/avatar'" :alt="name">
+		<img :src="avatarUrl(name)" :alt="name">
 		<v-tooltip activator="parent" :open-delay="tooltipDelay" :location="tooltipDirection">{{ name }}</v-tooltip>
 	</v-avatar>
 </template>

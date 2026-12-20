@@ -3,15 +3,25 @@ import _ from "lodash";
 
 export const authorizedRoutes = {
 	admin: [ "/movies/?", "/users/?" ],
+	all: [ "/movies/[^/]+/?" ],
 };
 
-export function routerFactory({ statisticsStore }) {
+export function routerFactory({ moviesStore, statisticsStore }) {
 	// eslint-disable-next-line new-cap
 	const router = express.Router();
 
 	router.get("/movies", (request, response) => {
 		const movies = statisticsStore.getMovieStatistics();
 		return sendPage(request, response, movies, "movies", [ "title", "themoviedb_id" ]);
+	});
+	router.get("/movies/:id", (request, response, next) => {
+		const movie = moviesStore.get({ id: request.params.id });
+		if (!movie) {
+			return next();
+		}
+		const { themoviedb_id: tmdbId } = movie;
+		const { downloads, viewings } = statisticsStore.getMovieTotals({ tmdbId });
+		return response.set("Cache-Control", "no-store").json({ downloads, viewings });
 	});
 	router.get("/users", (request, response) => {
 		const users = statisticsStore.getUserStatistics();
